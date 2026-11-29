@@ -4,7 +4,6 @@ A local-development Retrieval-Augmented Generation (RAG) application with a Fast
 > **Project status:** This is a tested prototype suitable for learning, portfolio demonstrations, and local experimentation. It is **not production ready
 
 ## Features
-
 - Upload UTF-8 text (`.txt`) and parseable PDF files.
 - Split documents into overlapping chunks, create Sentence Transformers embeddings, and index them in Qdrant.
 - Ask questions against the indexed corpus and return an answer status, citations, and retrieval scores.
