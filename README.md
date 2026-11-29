@@ -14,7 +14,6 @@ A local-development Retrieval-Augmented Generation (RAG) application with a Fast
 - Run isolated automated tests using temporary corpus, Qdrant, and SQLite paths.
 
 ## Architecture
-
 ```text
 React + TypeScript (Vite, cookie-based authentication)
           |
