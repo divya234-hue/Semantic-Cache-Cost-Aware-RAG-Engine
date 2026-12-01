@@ -15,11 +15,11 @@ from backend.app.core.database import Base, create_database_engine, create_sessi
 from backend.app.core.security import TenantRateLimiter
 from backend.app.models import auth as auth_models  # noqa: F401
 from backend.app.repositories.qdrant_vector_store import QdrantVectorStore
-from backend.app.services.answer_provider import ExtractiveAnswerProvider, RoutedAnswerProvider
 from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader
 from backend.app.services.embeddings import SentenceTransformerEmbedder
 from backend.app.services.metrics_store import MetricsStore
+from backend.app.services.model_router import ModelRouter
 from backend.app.services.rag_service import RagService
 from backend.app.services.retrieval import CrossEncoderReranker
 
@@ -108,7 +108,10 @@ class LazyASGIApplication:
         await self._application(scope, receive, send)
 
 
-def build_rag_service(settings: Settings) -> RagService:
+def build_rag_service(
+    settings: Settings,
+    metrics_store: MetricsStore | None = None,
+) -> RagService:
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
     qdrant_path: str | None = None
     qdrant_url: str | None = None
@@ -125,7 +128,10 @@ def build_rag_service(settings: Settings) -> RagService:
         api_key=settings.QDRANT_API_KEY,
         cache_collection_name=settings.QDRANT_COLLECTION_CACHE,
     )
-    answer_provider = RoutedAnswerProvider(settings, ExtractiveAnswerProvider())
+    answer_provider = ModelRouter(
+        settings,
+        metrics_store,
+    )
     return RagService(
         loader=DocumentLoader(settings.documents_dir, settings.max_document_bytes),
         chunker=TextChunker(
@@ -188,7 +194,7 @@ def create_app(
         app.state.rate_limiter = TenantRateLimiter(app_settings.RATE_LIMIT_REQUESTS_PER_MINUTE)
         app.state.auth_rate_limiter = TenantRateLimiter(10)
         try:
-            app.state.rag_service = service or build_rag_service(app_settings)
+            app.state.rag_service = service or build_rag_service(app_settings, metrics_store)
             yield
         finally:
             metrics_store.close()

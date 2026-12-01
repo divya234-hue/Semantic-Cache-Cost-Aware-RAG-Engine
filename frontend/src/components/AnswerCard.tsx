@@ -19,9 +19,14 @@ export function AnswerCard({ result, onCopy, copied = false }: AnswerCardProps) 
         {supported ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
         <span>{supported ? 'Evidence found' : 'Not enough evidence'}</span>
         <span className="provider-badge">
-          Provider · {result.provider}
-          {result.model ? ` · ${result.model}` : ''}
-          {result.cache_hit ? ' · semantic cache' : ''}
+          Provider · {result.selected_provider ?? result.provider}
+          {(result.selected_model ?? result.model) ? ` · ${result.selected_model ?? result.model}` : ''}
+          {result.selected_tier && result.selected_tier !== 'not_required'
+            ? ` · ${result.selected_tier}`
+            : ''}
+          {result.cache_hit
+            ? ` · ${result.cache_status === 'exact_hit' ? 'exact' : 'semantic'} cache`
+            : ''}
         </span>
       </div>
       <div className="answer-card__body">
@@ -45,13 +50,25 @@ export function AnswerCard({ result, onCopy, copied = false }: AnswerCardProps) 
         Route · {result.route}
         {result.escalated ? ' · escalated' : ''}
         {' · Cost '}
-        {new Intl.NumberFormat(undefined, {
-          style: 'currency',
-          currency: 'USD',
-          maximumFractionDigits: 6,
-        }).format(result.cost_usd)}
+        {result.cost_usd === null || result.cost_usd === undefined
+          ? 'unknown'
+          : `${new Intl.NumberFormat(undefined, {
+              style: 'currency',
+              currency: 'USD',
+              maximumFractionDigits: 6,
+            }).format(result.cost_usd)} (${result.cost_status ?? 'estimated'})`}
         {' · Tokens '}
-        {result.input_tokens.toLocaleString()} in / {result.output_tokens.toLocaleString()} out
+        {result.input_tokens === null || result.input_tokens === undefined
+          ? 'unknown'
+          : `${result.input_tokens.toLocaleString()} in / ${result.output_tokens?.toLocaleString() ?? 'unknown'} out`}
+        {result.response_latency_ms !== null && result.response_latency_ms !== undefined
+          ? ` · response ${Math.round(result.response_latency_ms)} ms`
+          : ''}
+        {result.generation_latency_ms !== null && result.generation_latency_ms !== undefined
+          ? ` · generation ${Math.round(result.generation_latency_ms)} ms`
+          : ''}
+        {result.routing_reason ? ` · ${result.routing_reason.replaceAll('_', ' ')}` : ''}
+        {result.fallback_applied ? ' · fallback applied' : ''}
       </p>
 
       {result.citations.length > 0 ? (

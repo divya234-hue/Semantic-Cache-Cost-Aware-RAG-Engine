@@ -119,6 +119,29 @@ def test_metrics_store_persists_cache_decisions_and_estimated_savings(tmp_path) 
         store.close()
 
 
+def test_metrics_store_distinguishes_not_required_token_usage(tmp_path) -> None:
+    store = MetricsStore(tmp_path / "not-required-usage.sqlite3", max_records=100)
+    try:
+        store.record(
+            "tenant-a",
+            4.0,
+            False,
+            "cheap",
+            False,
+            None,
+            None,
+            None,
+            cost_status="not_required",
+            token_usage_status="not_required",
+        )
+        snapshot = store.snapshot("tenant-a")
+        assert snapshot["cost_unknown_requests"] == 0
+        assert snapshot["token_usage_unknown_requests"] == 0
+        assert snapshot["total_cost_usd"] is None
+    finally:
+        store.close()
+
+
 def test_qdrant_semantic_cache_enforces_scope_permissions_version_and_threshold(tmp_path) -> None:
     store = QdrantVectorStore(
         path=str(tmp_path / "qdrant"),

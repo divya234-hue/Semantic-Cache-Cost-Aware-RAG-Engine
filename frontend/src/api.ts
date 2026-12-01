@@ -75,11 +75,25 @@ export interface AskResponse {
   provider: string
   model?: string | null
   cache_hit: boolean
+  cache_status?: 'exact_hit' | 'semantic_hit' | 'miss' | 'invalidated' | 'bypassed'
+  cache_reason?: string
+  cache_similarity?: number | null
   route: 'cheap' | 'strong'
   escalated: boolean
-  cost_usd: number
-  input_tokens: number
-  output_tokens: number
+  selected_provider?: string | null
+  selected_model?: string | null
+  selected_tier?: 'economy' | 'standard' | 'premium' | 'not_required' | null
+  routing_reason?: string | null
+  fallback_applied?: boolean
+  response_latency_ms?: number | null
+  generation_latency_ms?: number | null
+  estimated_cost_usd?: number | null
+  cost_status?: 'estimated' | 'actual' | 'unknown' | 'not_required'
+  total_tokens?: number | null
+  token_usage_status?: 'actual' | 'unknown' | 'not_required'
+  cost_usd: number | null
+  input_tokens: number | null
+  output_tokens: number | null
 }
 
 export interface MetricsSummary {
@@ -90,7 +104,12 @@ export interface MetricsSummary {
   avg_latency_ms: number
   p50_latency_ms: number
   p95_latency_ms: number
-  total_cost_usd: number
+  total_cost_usd: number | null
+  estimated_cost_usd?: number | null
+  actual_cost_usd?: number | null
+  cost_unknown_requests?: number
+  token_usage_unknown_requests?: number
+  model_usage?: Array<{ provider: string; model: string; count: number }>
   cheap_route_count: number
   strong_route_count: number
   escalated_count: number
@@ -117,10 +136,12 @@ export interface SystemSettings {
   cheap_model: string
   strong_model: string
   escalation_enabled: boolean
-  cheap_input_price: number
-  cheap_output_price: number
-  strong_input_price: number
-  strong_output_price: number
+  routing_enabled?: boolean
+  maximum_model_tier?: 'economy' | 'standard' | 'premium'
+  cheap_input_price: number | null
+  cheap_output_price: number | null
+  strong_input_price: number | null
+  strong_output_price: number | null
   tenant_auth_enabled: boolean
 }
 
@@ -132,6 +153,20 @@ export interface CacheStats {
   hits: number
   misses: number
   corpus_version: string
+}
+
+export interface RoutingTierStatus {
+  provider: string
+  model: string
+  enabled: boolean
+  available: boolean
+}
+
+export interface RoutingStatus {
+  enabled: boolean
+  maximum_tier: 'economy' | 'standard' | 'premium'
+  tiers: Partial<Record<'economy' | 'standard' | 'premium', RoutingTierStatus>>
+  fallback_configured: boolean
 }
 
 export interface HealthResponse {
@@ -306,6 +341,9 @@ export const ragApi = {
   },
   async getCacheStats(): Promise<CacheStats> {
     return (await client.get<CacheStats>('/api/v1/cache/stats')).data
+  },
+  async getRoutingStatus(): Promise<RoutingStatus> {
+    return (await client.get<RoutingStatus>('/api/v1/routing/status')).data
   },
 }
 

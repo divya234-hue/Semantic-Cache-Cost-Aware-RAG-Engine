@@ -10,7 +10,7 @@ focused tests pass.
 - [x] Phase 2 — Dense + BM25 retrieval, reciprocal-rank fusion, and optional
   local cross-encoder reranking.
 - [x] Phase 3 — Exact-match cache, bypass, and freshness/permission validation.
-- [ ] Phase 4 — Cost-aware routing, provider fallback, and estimated-vs-actual cost.
+- [x] Phase 4 — Deterministic cost-aware routing, provider fallback, and explicitly estimated-vs-actual cost reporting.
 - [ ] Phase 5 — Persistent observability and reproducible evaluation with a real
   20-case starter dataset and JSON/Markdown reports.
 - [ ] Phase 6 — Asynchronous ingestion, progress, retry, duplicate detection,
@@ -33,11 +33,14 @@ focused tests pass.
   document freshness is currently validated through application-triggered
   corpus invalidation/reindexing. External filesystem edits are not detected
   until the corpus is reindexed.
-- Routing: add explicit model availability/complexity policy and provider-failure
-  fallback. Existing confidence escalation and provider-reported token usage
-  remain available.
-- Cost: distinguish provider-reported actual usage from configured-price
-  estimates and label both accurately.
+- Routing: the deterministic economy/standard/premium policy, availability
+  checks, maximum-tier behavior, and bounded timeout/rate-limit fallback are
+  implemented and tested. The policy uses explicit simple-query intent and
+  retrieval quality; it is not a learned classifier.
+- Cost: token usage is nullable when the provider omits it; configured
+  provider/model prices produce estimates, not actual billing. Per-request and
+  daily budgets use approximate preflight token estimates. Configure reliable
+  current model prices before enabling budget limits.
 - Observability: persist request IDs, stage timings, retrieval confidence,
   errors, provider/model, and estimated-cost metrics; add date filters and
   dashboard charts backed by those events.
@@ -113,3 +116,35 @@ focused tests pass.
 - Repository-wide format check still flags three untouched baseline files:
   `backend/app/__init__.py`, `backend/app/core/__init__.py`, and
   `backend/app/services/document_loader.py`.
+
+## Phase 4 implementation and validation
+
+- Added a deterministic economy/standard/premium model router using task/query
+  intent, retrieval confidence and context quality, tier availability, and
+  configured request/daily budget limits. The maximum tier is enforced before
+  any provider call.
+- Added bounded fallback for provider timeouts, rate limits, and other typed
+  provider failures, including an optional explicit fallback provider/model.
+  Routing and fallback/error/usage/cost events use request IDs and
+  non-sensitive reason codes; prompts and query text are not logged.
+- Preserved existing provider adapters and response fields. New optional
+  metadata includes selected provider/model/tier, reason, fallback state,
+  latency, nullable token usage, and estimated/unknown cost. Cache hits bypass
+  generation and report routing as not required.
+- Usage is only populated from provider-reported token counts. Configured
+  model prices produce cost estimates; missing prices or usage produce unknown
+  cost rather than zero. Budget preflight token counts are estimates and are
+  not exposed as actual usage.
+- Persisted routing events and concurrency-safe, tenant/day-scoped SQLite
+  budget reservations. Added an admin-only routing status endpoint and
+  dashboard display of route, cost status, latency, and model usage.
+- Validation:
+  - `python -m pytest -q` — 52 passed, 2 upstream deprecation warnings.
+  - `python -m ruff check backend tests` — passed.
+  - Changed-file `ruff format --check` — passed.
+  - `python -m compileall -q backend tests` — passed.
+  - `git diff --check` — passed.
+  - `.env.example` parsed with a valid test-only auth secret.
+  - Frontend `npm test` — 5 passed; `npm run build` — passed.
+  - Frontend `npm run lint` — exited successfully with one
+    `react(set-state-in-effect)` warning at `frontend/src/App.tsx:180`.

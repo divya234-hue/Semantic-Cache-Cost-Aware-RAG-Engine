@@ -3,6 +3,7 @@ import logging
 import re
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from urllib.parse import quote
 
 import httpx
@@ -86,7 +87,23 @@ class ExtractiveAnswerProvider:
 
 
 class ProviderError(RuntimeError):
-    pass
+    error_code = "provider_error"
+
+
+class ProviderTimeoutError(ProviderError):
+    error_code = "timeout"
+
+
+class ProviderRateLimitError(ProviderError):
+    error_code = "rate_limit"
+
+
+class ProviderUnavailableError(ProviderError):
+    error_code = "unavailable"
+
+
+class ProviderBudgetExceededError(ProviderError):
+    error_code = "cost_limit_exceeded"
 
 
 class RoutedAnswerProvider:
@@ -122,9 +139,9 @@ class RoutedAnswerProvider:
                 provider_name=self.local_provider.name,
             )
 
-        total_cost = 0.0
+        total_cost: float | None = 0.0
         first = self._request(query, retrieved_chunks, self.settings.CHEAP_MODEL_NAME)
-        total_cost += self._cost(first, strong=False)
+        total_cost = self._sum_costs(total_cost, self._cost(first, strong=False))
         selected = first
         input_tokens = first.input_tokens
         output_tokens = first.output_tokens
@@ -136,9 +153,9 @@ class RoutedAnswerProvider:
             for _ in range(self.settings.MAX_ESCALATION_RETRIES):
                 escalated = True
                 selected = self._request(query, retrieved_chunks, self.settings.STRONG_MODEL_NAME)
-                total_cost += self._cost(selected, strong=True)
-                input_tokens += selected.input_tokens
-                output_tokens += selected.output_tokens
+                total_cost = self._sum_costs(total_cost, self._cost(selected, strong=True))
+                input_tokens = self._sum_tokens(input_tokens, selected.input_tokens)
+                output_tokens = self._sum_tokens(output_tokens, selected.output_tokens)
                 if selected.confidence >= self.settings.CONFIDENCE_THRESHOLD:
                     break
         return AnswerResult(
@@ -152,6 +169,38 @@ class RoutedAnswerProvider:
             route="strong" if selected is not first else "cheap",
             escalated=escalated,
             cost_usd=total_cost,
+            estimated_cost_usd=total_cost,
+            cost_status="estimated" if total_cost is not None else "unknown",
+            cost_estimation_source=(
+                "legacy_configured_model_pricing" if total_cost is not None else None
+            ),
+        )
+
+    def is_available(self) -> bool:
+        if self.settings.LLM_PROVIDER in {"mock", "ollama"}:
+            return True
+        return bool(self._api_key and self._api_key.strip())
+
+    def generate_for_model(
+        self,
+        query: str,
+        retrieved_chunks: Sequence[RetrievedChunk],
+        model: str,
+    ) -> AnswerResult | None:
+        if self.settings.LLM_PROVIDER == "mock":
+            result = self.local_provider.generate(query, retrieved_chunks)
+            if result is None:
+                return None
+            return replace(
+                result,
+                model_name=model,
+                provider_name=self.local_provider.name,
+            )
+        result = self._request(query, retrieved_chunks, model)
+        return replace(
+            result,
+            model_name=result.model_name or model,
+            provider_name=self.settings.LLM_PROVIDER,
         )
 
     def _provider_configuration(self) -> tuple[str, str | None]:
@@ -188,8 +237,21 @@ class RoutedAnswerProvider:
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= self.settings.PROVIDER_RETRY_COUNT:
                     logger.warning("Configured answer provider timed out or was unavailable.")
-                    raise ProviderError("The configured answer provider is unavailable.") from exc
+                    error_type = (
+                        ProviderTimeoutError
+                        if isinstance(exc, httpx.TimeoutException)
+                        else ProviderUnavailableError
+                    )
+                    raise error_type("The configured answer provider is unavailable.") from exc
             except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429:
+                    if attempt >= self.settings.PROVIDER_RETRY_COUNT:
+                        logger.warning("Configured answer provider rate limit was reached.")
+                        raise ProviderRateLimitError(
+                            "The configured answer provider is rate limited."
+                        ) from exc
+                    time.sleep(min(0.1 * (2**attempt), 1.0))
+                    continue
                 if exc.response.status_code < 500 and exc.response.status_code != 429:
                     logger.warning(
                         "Configured answer provider rejected a request (status %s).",
@@ -200,7 +262,9 @@ class RoutedAnswerProvider:
                     ) from exc
                 if attempt >= self.settings.PROVIDER_RETRY_COUNT:
                     logger.warning("Configured answer provider returned a transient error.")
-                    raise ProviderError("The configured answer provider is unavailable.") from exc
+                    raise ProviderUnavailableError(
+                        "The configured answer provider is unavailable."
+                    ) from exc
             except (ValueError, KeyError, TypeError) as exc:
                 logger.warning("Configured answer provider returned an invalid response.")
                 raise ProviderError(
@@ -232,7 +296,10 @@ class RoutedAnswerProvider:
             response.raise_for_status()
             body = response.json()
             content = body["message"]["content"]
-            usage = (body.get("prompt_eval_count", 0), body.get("eval_count", 0))
+            usage = (
+                self._optional_token_count(body, "prompt_eval_count"),
+                self._optional_token_count(body, "eval_count"),
+            )
         else:
             response = self._client.post(
                 self._endpoint,
@@ -248,7 +315,10 @@ class RoutedAnswerProvider:
             body = response.json()
             content = body["choices"][0]["message"]["content"]
             token_usage = body.get("usage", {})
-            usage = (token_usage.get("prompt_tokens", 0), token_usage.get("completion_tokens", 0))
+            usage = (
+                self._optional_token_count(token_usage, "prompt_tokens"),
+                self._optional_token_count(token_usage, "completion_tokens"),
+            )
         return self._parse_content(content, chunks, model, usage)
 
     def _request_gemini(
@@ -277,8 +347,20 @@ class RoutedAnswerProvider:
             content,
             chunks,
             model,
-            (usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0)),
+            (
+                self._optional_token_count(usage, "promptTokenCount"),
+                self._optional_token_count(usage, "candidatesTokenCount"),
+            ),
         )
+
+    @staticmethod
+    def _optional_token_count(payload: dict, key: str) -> int | None:
+        value = payload.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("Provider token usage must be an integer.")
+        return int(value)
 
     @staticmethod
     def _prompt(query: str, chunks: Sequence[RetrievedChunk]) -> str:
@@ -301,7 +383,7 @@ class RoutedAnswerProvider:
         content: str,
         chunks: Sequence[RetrievedChunk],
         model: str,
-        usage: tuple[int, int],
+        usage: tuple[int | None, int | None],
     ) -> AnswerResult:
         data = json.loads(content)
         allowed_ids = {item.chunk.chunk_id for item in chunks}
@@ -325,12 +407,14 @@ class RoutedAnswerProvider:
             answer=answer.strip(),
             source_chunk_ids=tuple(source_ids),
             confidence=float(confidence),
-            input_tokens=int(usage[0] or 0),
-            output_tokens=int(usage[1] or 0),
+            input_tokens=usage[0],
+            output_tokens=usage[1],
             model_name=model,
         )
 
-    def _cost(self, result: AnswerResult, strong: bool) -> float:
+    def _cost(self, result: AnswerResult, strong: bool) -> float | None:
+        if result.input_tokens is None or result.output_tokens is None:
+            return None
         input_price = (
             self.settings.STRONG_MODEL_INPUT_PRICE_PER_1M
             if strong
@@ -341,4 +425,18 @@ class RoutedAnswerProvider:
             if strong
             else self.settings.CHEAP_MODEL_OUTPUT_PRICE_PER_1M
         )
+        if input_price is None or output_price is None:
+            return None
         return (result.input_tokens * input_price + result.output_tokens * output_price) / 1_000_000
+
+    @staticmethod
+    def _sum_tokens(left: int | None, right: int | None) -> int | None:
+        if left is None or right is None:
+            return None
+        return left + right
+
+    @staticmethod
+    def _sum_costs(left: float | None, right: float | None) -> float | None:
+        if left is None or right is None:
+            return None
+        return left + right

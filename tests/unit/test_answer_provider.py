@@ -57,6 +57,10 @@ def test_routed_provider_escalates_and_calculates_provider_reported_cost() -> No
         OPENAI_API_KEY="test-key-not-used-for-network",
         CONFIDENCE_THRESHOLD=0.7,
         PROVIDER_RETRY_COUNT=0,
+        CHEAP_MODEL_INPUT_PRICE_PER_1M=0.15,
+        CHEAP_MODEL_OUTPUT_PRICE_PER_1M=0.60,
+        STRONG_MODEL_INPUT_PRICE_PER_1M=2.50,
+        STRONG_MODEL_OUTPUT_PRICE_PER_1M=10.00,
     )
 
     class MockRoutedProvider(RoutedAnswerProvider):

@@ -125,24 +125,41 @@ class Settings(BaseSettings):
     STRONG_MODEL_NAME: str = Field(
         default="mock-strong", description="Name of the stronger reasoning model"
     )
+    ROUTING_ENABLED: bool = Field(default=True, description="Enable deterministic model routing")
+    ROUTING_ECONOMY_ENABLED: bool = Field(default=True)
+    ROUTING_STANDARD_ENABLED: bool = Field(default=True)
+    ROUTING_PREMIUM_ENABLED: bool = Field(default=True)
+    ECONOMY_PROVIDER: Literal["mock", "ollama", "groq", "openai", "gemini"] | None = None
+    STANDARD_PROVIDER: Literal["mock", "ollama", "groq", "openai", "gemini"] | None = None
+    PREMIUM_PROVIDER: Literal["mock", "ollama", "groq", "openai", "gemini"] | None = None
+    ECONOMY_MODEL_NAME: str | None = None
+    STANDARD_MODEL_NAME: str | None = None
+    PREMIUM_MODEL_NAME: str | None = None
+    FALLBACK_PROVIDER: Literal["mock", "ollama", "groq", "openai", "gemini"] | None = None
+    FALLBACK_MODEL_NAME: str | None = None
+    ROUTING_FALLBACK_ENABLED: bool = True
+    ROUTING_MAX_FALLBACK_ATTEMPTS: int = Field(default=2, ge=0, le=5)
+    MAX_MODEL_TIER: Literal["economy", "standard", "premium"] = "premium"
+    PREFER_LOW_COST_ROUTING: bool = True
+    PREFER_LOW_LATENCY_ROUTING: bool = False
+    ROUTING_LOW_RETRIEVAL_CONFIDENCE: float = Field(default=0.45, ge=0, le=1)
+    ROUTING_MIN_CONTEXT_QUALITY: float = Field(default=0.6, ge=0, le=1)
+    ROUTING_SIMPLE_QUERY_MAX_WORDS: int = Field(default=12, ge=1, le=100)
+    ROUTING_COMPLEX_QUERY_MIN_WORDS: int = Field(default=32, ge=4, le=500)
+    ROUTING_ESTIMATED_OUTPUT_TOKENS: int = Field(default=256, ge=1, le=8192)
+    PER_REQUEST_BUDGET_USD: float | None = Field(default=None, gt=0)
+    DAILY_BUDGET_USD: float | None = Field(default=None, gt=0)
+    MODEL_PRICING_USD_PER_1M: dict[str, dict[str, float]] = Field(default_factory=dict)
     OPENAI_API_KEY: str | None = Field(default=None, description="OpenAI API secret key")
     GROQ_API_KEY: str | None = Field(default=None, description="Groq API secret key")
     GEMINI_API_KEY: str | None = Field(default=None, description="Google Gemini API secret key")
     OLLAMA_BASE_URL: str = Field(default="http://127.0.0.1:11434")
 
     # Pricing in USD per 1 Million tokens
-    CHEAP_MODEL_INPUT_PRICE_PER_1M: float = Field(
-        default=0.15, description="Input price in USD per 1M tokens", ge=0
-    )
-    CHEAP_MODEL_OUTPUT_PRICE_PER_1M: float = Field(
-        default=0.60, description="Output price in USD per 1M tokens", ge=0
-    )
-    STRONG_MODEL_INPUT_PRICE_PER_1M: float = Field(
-        default=2.50, description="Input price in USD per 1M tokens", ge=0
-    )
-    STRONG_MODEL_OUTPUT_PRICE_PER_1M: float = Field(
-        default=10.00, description="Output price in USD per 1M tokens", ge=0
-    )
+    CHEAP_MODEL_INPUT_PRICE_PER_1M: float | None = Field(default=None, ge=0)
+    CHEAP_MODEL_OUTPUT_PRICE_PER_1M: float | None = Field(default=None, ge=0)
+    STRONG_MODEL_INPUT_PRICE_PER_1M: float | None = Field(default=None, ge=0)
+    STRONG_MODEL_OUTPUT_PRICE_PER_1M: float | None = Field(default=None, ge=0)
 
     # --- Confidence Escalation ---
     ESCALATION_ENABLED: bool = Field(
@@ -262,6 +279,20 @@ class Settings(BaseSettings):
         """Ensure similarity and confidence thresholds fall within [0.0, 1.0]."""
         if not 0.0 <= value <= 1.0:
             raise ValueError(f"Threshold must be between 0.0 and 1.0, got {value}")
+        return value
+
+    @field_validator("MODEL_PRICING_USD_PER_1M")
+    @classmethod
+    def validate_model_pricing(
+        cls, value: dict[str, dict[str, float]]
+    ) -> dict[str, dict[str, float]]:
+        for model_key, prices in value.items():
+            if not model_key.strip() or set(prices) != {"input", "output"}:
+                raise ValueError(
+                    "Model pricing keys must be provider:model and define input and output prices."
+                )
+            if any(not 0 <= price < float("inf") for price in prices.values()):
+                raise ValueError("Model token prices must be finite and non-negative.")
         return value
 
     @field_validator("CORS_ALLOWED_ORIGINS")

@@ -7,7 +7,7 @@ from pathlib import Path, PureWindowsPath
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from qdrant_client.http.exceptions import (
@@ -33,6 +33,7 @@ from backend.app.schemas.api import (
     HealthResponse,
     IngestResponse,
     MetricsSummaryResponse,
+    RoutingStatusResponse,
     SystemSettingsResponse,
 )
 from backend.app.schemas.auth import (
@@ -40,7 +41,7 @@ from backend.app.schemas.auth import (
     DocumentPermissionsRequest,
     DocumentPermissionsResponse,
 )
-from backend.app.services.answer_provider import ProviderError
+from backend.app.services.answer_provider import ProviderBudgetExceededError, ProviderError
 from backend.app.services.auth_service import record_audit
 from backend.app.services.document_loader import DocumentLoadError, NoDocumentsFoundError
 from backend.app.services.document_permissions import (
@@ -113,6 +114,22 @@ def _require_role(context: AuthContext, *roles: UserRole) -> None:
         raise HTTPException(status_code=403, detail="This account does not have permission.")
 
 
+def _optional_float(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _optional_int(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _optional_str(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
 @router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(status="ok")
@@ -136,7 +153,22 @@ def readiness(
         ) as exc:
             logger.warning("Qdrant readiness check failed (%s).", type(exc).__name__)
             raise HTTPException(status_code=503, detail="Vector storage is unavailable.") from exc
-    if settings.LLM_PROVIDER != "mock" and settings.LLM_PROVIDER != "ollama":
+    routing_status = getattr(service.answer_provider, "status", None)
+    if routing_status is not None:
+        status = routing_status()
+        tier_level = {"economy": 0, "standard": 1, "premium": 2}
+        maximum_level = tier_level[status["maximum_tier"]]
+        available = any(
+            tier["enabled"] and tier["available"] and tier_level[tier_name] <= maximum_level
+            for tier_name, tier in status["tiers"].items()
+            if isinstance(tier, dict)
+        )
+        if not available:
+            raise HTTPException(
+                status_code=503,
+                detail="No configured model tier is available.",
+            )
+    elif settings.LLM_PROVIDER != "mock" and settings.LLM_PROVIDER != "ollama":
         configured_key = {
             "openai": settings.OPENAI_API_KEY,
             "groq": settings.GROQ_API_KEY,
@@ -179,12 +211,20 @@ def ingest_documents(
 @router.post("/api/v1/ask", response_model=AskResponse)
 def ask(
     payload: AskRequest,
+    request: Request,
+    response: Response,
     service: Annotated[RagService, Depends(get_rag_service)],
     settings: Annotated[Settings, Depends(get_settings)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
     metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     db: DatabaseSession,
 ) -> AskResponse:
+    supplied_request_id = request.headers.get("X-Request-ID", "")
+    try:
+        request_id = str(uuid.UUID(supplied_request_id))
+    except (ValueError, AttributeError):
+        request_id = str(uuid.uuid4())
+    response.headers["X-Request-ID"] = request_id
     started = perf_counter()
     try:
         document_ids = permitted_document_ids(db, tenant)
@@ -195,7 +235,15 @@ def ask(
             allowed_document_ids=document_ids,
             permission_scope=permission_scope(db, tenant),
             bypass_cache=payload.bypass_cache,
+            task_type=payload.task_type,
+            request_id=request_id,
         )
+    except ProviderBudgetExceededError as exc:
+        logger.warning("Model routing could not satisfy the configured cost budget.")
+        raise HTTPException(
+            status_code=503,
+            detail="No configured model fits the current cost budget.",
+        ) from exc
     except ProviderError as exc:
         logger.warning("Configured answer provider failed (%s).", type(exc).__name__)
         raise HTTPException(
@@ -203,17 +251,27 @@ def ask(
             detail="The configured answer provider is temporarily unavailable.",
         ) from exc
     elapsed_ms = (perf_counter() - started) * 1000
+    result["response_latency_ms"] = elapsed_ms
     metrics.record(
         tenant.tenant_id,
         elapsed_ms,
         bool(result.get("cache_hit", False)),
         "cache" if result.get("cache_hit", False) else str(result.get("route", "cheap")),
         bool(result.get("escalated", False)),
-        float(result.get("cost_usd", 0.0)),
-        int(result.get("input_tokens", 0)),
-        int(result.get("output_tokens", 0)),
+        _optional_float(result.get("cost_usd")),
+        _optional_int(result.get("input_tokens")),
+        _optional_int(result.get("output_tokens")),
         str(result.get("cache_status", "miss")),
         float(result.get("estimated_savings_usd", 0.0)),
+        request_id=str(result.get("request_id") or request_id),
+        selected_provider=_optional_str(result.get("selected_provider")),
+        selected_model=_optional_str(result.get("selected_model")),
+        selected_tier=_optional_str(result.get("selected_tier")),
+        routing_reason=_optional_str(result.get("routing_reason")),
+        fallback_applied=bool(result.get("fallback_applied", False)),
+        cost_status=str(result.get("cost_status", "unknown")),
+        token_usage_status=str(result.get("token_usage_status", "unknown")),
+        cost_estimation_source=_optional_str(result.get("cost_estimation_source")),
     )
     return AskResponse.model_validate(result)
 
@@ -248,6 +306,8 @@ def get_system_settings(
         cheap_output_price=settings.CHEAP_MODEL_OUTPUT_PRICE_PER_1M,
         strong_input_price=settings.STRONG_MODEL_INPUT_PRICE_PER_1M,
         strong_output_price=settings.STRONG_MODEL_OUTPUT_PRICE_PER_1M,
+        routing_enabled=settings.ROUTING_ENABLED,
+        maximum_model_tier=settings.MAX_MODEL_TIER,
         tenant_auth_enabled=settings.AUTHENTICATION_REQUIRED,
     )
 
@@ -465,7 +525,22 @@ def get_metrics_summary(
         avg_latency_ms=round(snapshot["avg_latency_ms"], 2),
         p50_latency_ms=round(snapshot["p50_latency_ms"], 2),
         p95_latency_ms=round(snapshot["p95_latency_ms"], 2),
-        total_cost_usd=round(snapshot["total_cost_usd"], 8),
+        total_cost_usd=(
+            round(snapshot["total_cost_usd"], 8) if snapshot["total_cost_usd"] is not None else None
+        ),
+        estimated_cost_usd=(
+            round(snapshot["estimated_cost_usd"], 8)
+            if snapshot["estimated_cost_usd"] is not None
+            else None
+        ),
+        actual_cost_usd=(
+            round(snapshot["actual_cost_usd"], 8)
+            if snapshot["actual_cost_usd"] is not None
+            else None
+        ),
+        cost_unknown_requests=snapshot["cost_unknown_requests"],
+        token_usage_unknown_requests=snapshot["token_usage_unknown_requests"],
+        model_usage=snapshot["model_usage"],
         cheap_route_count=snapshot["cheap_routes"],
         strong_route_count=snapshot["strong_routes"],
         escalated_count=snapshot["escalated"],
@@ -521,6 +596,24 @@ def invalidate_cache(
     service.invalidate_cache(tenant.tenant_id)
     metrics.record_cache_invalidation(tenant.tenant_id, "manual")
     return {"status": "success", "message": "Tenant cache invalidated."}
+
+
+@router.get("/api/v1/routing/status", response_model=RoutingStatusResponse)
+def get_routing_status(
+    service: Annotated[RagService, Depends(get_rag_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+) -> RoutingStatusResponse:
+    _require_role(tenant, UserRole.ADMIN)
+    status = getattr(service.answer_provider, "status", None)
+    if status is None:
+        return RoutingStatusResponse(
+            enabled=False,
+            maximum_tier=settings.MAX_MODEL_TIER,
+            tiers={},
+            fallback_configured=False,
+        )
+    return RoutingStatusResponse.model_validate(status())
 
 
 @router.get(

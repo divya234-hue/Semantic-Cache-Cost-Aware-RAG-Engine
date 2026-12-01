@@ -1067,13 +1067,18 @@ function Workspace({
                       <MetricCard label="Ask requests" value={metrics ? formatNumber(metrics.total_requests) : '—'} description="Bounded request history stored in SQLite" icon={Activity} />
                       <MetricCard label="Average latency" value={metrics ? `${metrics.avg_latency_ms.toFixed(1)} ms` : '—'} description={metrics ? `P50 ${metrics.p50_latency_ms.toFixed(1)} ms · P95 ${metrics.p95_latency_ms.toFixed(1)} ms` : 'Reported by the metrics API'} icon={Gauge} />
                       <MetricCard label="Indexed documents" value={metrics ? formatNumber(metrics.indexed_documents) : '—'} description={metrics ? `${formatNumber(metrics.indexed_chunks)} chunks reported` : 'Reported by the RAG service'} icon={FileText} />
-                      <MetricCard label="Reported cost" value={metrics ? formatCurrency(metrics.total_cost_usd) : '—'} description={settings?.llm_provider === 'mock' ? 'Local extractive provider; no external model billing' : 'Calculated from provider-reported token usage'} icon={Zap} />
-                      <MetricCard label="Provider tokens" value={metrics ? `${formatNumber(metrics.total_input_tokens)} / ${formatNumber(metrics.total_output_tokens)}` : '—'} description="Input / output in retained request history" icon={Activity} />
+                      <MetricCard label="Known generation cost" value={metrics ? (metrics.total_cost_usd === null ? 'Unknown' : formatCurrency(metrics.total_cost_usd)) : '—'} description="Configured estimates from known provider tokens; actual billing is not supplied by providers" icon={Zap} />
+                      <MetricCard label="Provider tokens" value={metrics ? `${formatNumber(metrics.total_input_tokens)} / ${formatNumber(metrics.total_output_tokens)}` : '—'} description={metrics?.token_usage_unknown_requests ? `${formatNumber(metrics.token_usage_unknown_requests)} requests had unknown usage; input / output totals include known usage only` : 'Input / output totals from known provider-reported usage'} icon={Activity} />
                     </div>
                   )}
                   <div className="notice notice--info">
                     Metrics are tenant-scoped summaries retained in bounded SQLite history; query text and document contents are not stored.
                   </div>
+                  {metrics?.model_usage && metrics.model_usage.length > 0 && (
+                    <p className="muted-label">
+                      Model usage · {metrics.model_usage.map((item) => `${item.provider}/${item.model} (${formatNumber(item.count)})`).join(' · ')}
+                    </p>
+                  )}
                 </section>
 
                 <section>
@@ -1122,8 +1127,8 @@ function Workspace({
                           <SettingRow label="Cheap model setting" value={settings.cheap_model} />
                           <SettingRow label="Strong model setting" value={settings.strong_model} />
                           <SettingRow label="Escalation setting" value={settings.escalation_enabled ? 'Enabled' : 'Disabled'} />
-                          <SettingRow label="Cheap input / output per 1M" value={`${formatCurrency(settings.cheap_input_price)} / ${formatCurrency(settings.cheap_output_price)}`} />
-                          <SettingRow label="Strong input / output per 1M" value={`${formatCurrency(settings.strong_input_price)} / ${formatCurrency(settings.strong_output_price)}`} />
+                          <SettingRow label="Cheap input / output per 1M" value={`${settings.cheap_input_price === null ? 'Unknown' : formatCurrency(settings.cheap_input_price)} / ${settings.cheap_output_price === null ? 'Unknown' : formatCurrency(settings.cheap_output_price)}`} />
+                          <SettingRow label="Strong input / output per 1M" value={`${settings.strong_input_price === null ? 'Unknown' : formatCurrency(settings.strong_input_price)} / ${settings.strong_output_price === null ? 'Unknown' : formatCurrency(settings.strong_output_price)}`} />
                           <SettingRow label="Log level" value={settings.log_level} />
                         </div>
                       </div>

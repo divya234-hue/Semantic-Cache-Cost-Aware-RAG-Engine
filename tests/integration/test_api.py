@@ -105,6 +105,7 @@ def test_ingest_and_ask_end_to_end_with_local_qdrant(tmp_path: Path) -> None:
         assert body["status"] == "supported"
         assert "RAG combines document retrieval" in body["answer"]
         assert body["citations"][0]["source_path"] == "rag.txt"
+        assert body["response_latency_ms"] >= 0
 
 
 def test_request_validation_and_health_endpoints(tmp_path: Path) -> None:
@@ -132,5 +133,13 @@ def test_request_validation_and_health_endpoints(tmp_path: Path) -> None:
     with TestClient(create_app(settings=settings, service=service)) as client:
         assert client.get("/health").json() == {"status": "ok"}
         assert client.get("/ready").json() == {"status": "ready"}
+        routing_status = client.get("/api/v1/routing/status")
+        assert routing_status.status_code == 200
+        assert routing_status.json() == {
+            "enabled": False,
+            "maximum_tier": "premium",
+            "tiers": {},
+            "fallback_configured": False,
+        }
         assert client.post("/api/v1/ask", json={"query": "  "}).status_code == 422
         assert client.post("/api/v1/ask", json={"query": "two"}).status_code == 422

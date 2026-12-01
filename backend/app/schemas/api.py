@@ -12,6 +12,10 @@ class AskRequest(BaseModel):
         default=False,
         description="Skip both cache lookup and cache writes for this request.",
     )
+    task_type: Literal["rag", "lookup", "summary", "compare", "reasoning"] = Field(
+        default="rag",
+        description="Optional task hint used by the deterministic model-routing policy.",
+    )
 
     @field_validator("query")
     @classmethod
@@ -43,11 +47,27 @@ class AskResponse(BaseModel):
         ge=0,
         description="Estimated provider cost avoided using the cached response's recorded cost.",
     )
+    request_id: str | None = None
+    routing_status: Literal["completed", "not_required"] = "not_required"
+    selected_provider: str | None = None
+    selected_model: str | None = None
+    selected_tier: Literal["economy", "standard", "premium", "not_required"] | None = None
+    routing_reason: str | None = None
+    fallback_applied: bool = False
+    original_tier: str | None = None
+    final_tier: str | None = None
+    response_latency_ms: float | None = Field(default=None, ge=0)
+    generation_latency_ms: float | None = Field(default=None, ge=0)
+    estimated_cost_usd: float | None = Field(default=None, ge=0)
+    cost_status: Literal["estimated", "actual", "unknown", "not_required"] = "unknown"
+    cost_estimation_source: str | None = None
+    total_tokens: int | None = Field(default=None, ge=0)
+    token_usage_status: Literal["actual", "unknown", "not_required"] = "unknown"
     route: Literal["cheap", "strong"] = "cheap"
     escalated: bool = False
-    cost_usd: float = Field(default=0.0, ge=0)
-    input_tokens: int = Field(default=0, ge=0)
-    output_tokens: int = Field(default=0, ge=0)
+    cost_usd: float | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
 
 
 class IngestResponse(BaseModel):
@@ -103,10 +123,12 @@ class SystemSettingsResponse(BaseModel):
     cheap_model: str
     strong_model: str
     escalation_enabled: bool
-    cheap_input_price: float
-    cheap_output_price: float
-    strong_input_price: float
-    strong_output_price: float
+    cheap_input_price: float | None
+    cheap_output_price: float | None
+    strong_input_price: float | None
+    strong_output_price: float | None
+    routing_enabled: bool = True
+    maximum_model_tier: Literal["economy", "standard", "premium"] = "premium"
     tenant_auth_enabled: bool
 
 
@@ -118,7 +140,12 @@ class MetricsSummaryResponse(BaseModel):
     avg_latency_ms: float
     p50_latency_ms: float
     p95_latency_ms: float
-    total_cost_usd: float
+    total_cost_usd: float | None
+    estimated_cost_usd: float | None = None
+    actual_cost_usd: float | None = None
+    cost_unknown_requests: int = 0
+    token_usage_unknown_requests: int = 0
+    model_usage: list[dict[str, str | int]] = Field(default_factory=list)
     cheap_route_count: int
     strong_route_count: int
     escalated_count: int
@@ -144,3 +171,17 @@ class CacheStatsResponse(BaseModel):
         description="Estimated savings from recorded cached-response cost metadata; not actual billing."
     )
     corpus_version: str
+
+
+class ModelTierStatus(BaseModel):
+    provider: str
+    model: str
+    enabled: bool
+    available: bool
+
+
+class RoutingStatusResponse(BaseModel):
+    enabled: bool
+    maximum_tier: Literal["economy", "standard", "premium"]
+    tiers: dict[str, ModelTierStatus]
+    fallback_configured: bool

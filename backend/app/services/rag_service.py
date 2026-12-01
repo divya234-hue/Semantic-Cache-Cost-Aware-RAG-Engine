@@ -3,6 +3,7 @@ import inspect
 import logging
 import math
 import threading
+import uuid
 import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -183,7 +184,10 @@ class RagService:
         allowed_document_ids: Sequence[str] | None = None,
         permission_scope: str = "tenant-default",
         bypass_cache: bool = False,
+        task_type: str = "rag",
+        request_id: str | None = None,
     ) -> dict[str, object]:
+        request_id = request_id or uuid.uuid4().hex
         with self.tenant_corpus_lock(tenant_id):
             return self._ask_locked(
                 query,
@@ -192,6 +196,8 @@ class RagService:
                 allowed_document_ids,
                 permission_scope,
                 bypass_cache,
+                task_type,
+                request_id,
             )
 
     def _ask_locked(
@@ -202,6 +208,8 @@ class RagService:
         allowed_document_ids: Sequence[str] | None,
         permission_scope: str,
         bypass_cache: bool,
+        task_type: str,
+        request_id: str,
     ) -> dict[str, object]:
         corpus_invalidated = tenant_id in self._invalidated_tenants
         if corpus_invalidated:
@@ -215,6 +223,7 @@ class RagService:
                 "cache_reason": "corpus_changed",
                 "cache_similarity": None,
                 "estimated_savings_usd": 0.0,
+                **self._not_required_routing_metadata(request_id, "corpus_changed"),
                 "route": "cheap",
                 "escalated": False,
                 "cost_usd": 0.0,
@@ -278,6 +287,7 @@ class RagService:
                     if exact_cached is not None:
                         response, _score = exact_cached
                         result = self._cached_result(response, "exact_hit", tenant_id, None)
+                        result["request_id"] = request_id
                         return result
 
         query_vector = self.embedder.embed_query(query)
@@ -311,7 +321,9 @@ class RagService:
             else:
                 if cached is not None:
                     response, similarity = cached
-                    return self._cached_result(response, "semantic_hit", tenant_id, similarity)
+                    result = self._cached_result(response, "semantic_hit", tenant_id, similarity)
+                    result["request_id"] = request_id
+                    return result
         elif not bypass_cache and not self.semantic_cache_enabled:
             cache_reason = "cache_disabled"
 
@@ -380,7 +392,18 @@ class RagService:
             )
         ]
         eligible = eligible[:top_k]
-        answer_result = self.answer_provider.generate(query, eligible) if eligible else None
+        generation = self.answer_provider.generate
+        generation_kwargs = {
+            key: value
+            for key, value in {
+                "retrieval_confidence": self._retrieval_confidence(eligible),
+                "task_type": task_type,
+                "tenant_id": tenant_id,
+                "request_id": request_id,
+            }.items()
+            if self._accepts_keyword(generation, key)
+        }
+        answer_result = generation(query, eligible, **generation_kwargs) if eligible else None
         if answer_result is None:
             result = {
                 "status": "insufficient_evidence",
@@ -392,11 +415,12 @@ class RagService:
                 "cache_reason": cache_reason,
                 "cache_similarity": None,
                 "estimated_savings_usd": 0.0,
+                **self._not_required_routing_metadata(request_id, "no_answer_generated"),
                 "route": "cheap",
                 "escalated": False,
-                "cost_usd": 0.0,
-                "input_tokens": 0,
-                "output_tokens": 0,
+                "cost_usd": None,
+                "input_tokens": None,
+                "output_tokens": None,
             }
             return self._cache_result(
                 result,
@@ -428,17 +452,19 @@ class RagService:
                 "status": "insufficient_evidence",
                 "answer": INSUFFICIENT_EVIDENCE_ANSWER,
                 "citations": [],
-                "provider": self.answer_provider.name,
+                "provider": answer_result.provider_name or self.answer_provider.name,
+                "model": answer_result.model_name,
                 "cache_hit": False,
                 "cache_status": cache_status,
                 "cache_reason": cache_reason,
                 "cache_similarity": None,
                 "estimated_savings_usd": 0.0,
-                "route": "cheap",
-                "escalated": False,
-                "cost_usd": 0.0,
-                "input_tokens": 0,
-                "output_tokens": 0,
+                **self._generation_metadata(answer_result, request_id),
+                "route": answer_result.route,
+                "escalated": answer_result.escalated,
+                "cost_usd": answer_result.cost_usd,
+                "input_tokens": answer_result.input_tokens,
+                "output_tokens": answer_result.output_tokens,
             }
         elif answer_result.confidence < self.confidence_threshold:
             result = {
@@ -447,6 +473,7 @@ class RagService:
                 "citations": [],
                 "provider": answer_result.provider_name or self.answer_provider.name,
                 "model": answer_result.model_name,
+                **self._generation_metadata(answer_result, request_id),
                 "cache_hit": False,
                 "cache_status": cache_status,
                 "cache_reason": cache_reason,
@@ -465,6 +492,7 @@ class RagService:
                 "citations": citations,
                 "provider": answer_result.provider_name or self.answer_provider.name,
                 "model": answer_result.model_name,
+                **self._generation_metadata(answer_result, request_id),
                 "cache_hit": False,
                 "cache_status": cache_status,
                 "cache_reason": cache_reason,
@@ -498,7 +526,7 @@ class RagService:
         tenant_id: str,
         similarity: float | None,
     ) -> dict[str, object]:
-        estimated_savings = response.get("cost_usd", 0.0)
+        estimated_savings = response.get("estimated_cost_usd", response.get("cost_usd", 0.0))
         if (
             not isinstance(estimated_savings, (int, float))
             or not math.isfinite(estimated_savings)
@@ -516,7 +544,79 @@ class RagService:
             "cost_usd": 0.0,
             "input_tokens": 0,
             "output_tokens": 0,
+            "total_tokens": 0,
+            "token_usage_status": "not_required",
+            "selected_provider": None,
+            "selected_model": None,
+            "selected_tier": "not_required",
+            "routing_reason": "cache_hit",
+            "fallback_applied": False,
+            "original_tier": None,
+            "final_tier": None,
+            "generation_latency_ms": None,
+            "estimated_cost_usd": None,
+            "cost_status": "not_required",
+            "cost_estimation_source": None,
+            "routing_status": "not_required",
         }
+
+    @staticmethod
+    def _not_required_routing_metadata(request_id: str, reason: str) -> dict[str, object]:
+        return {
+            "request_id": request_id,
+            "selected_provider": None,
+            "selected_model": None,
+            "selected_tier": "not_required",
+            "routing_reason": reason,
+            "fallback_applied": False,
+            "original_tier": None,
+            "final_tier": None,
+            "total_tokens": None,
+            "token_usage_status": "not_required",
+            "generation_latency_ms": None,
+            "estimated_cost_usd": None,
+            "cost_status": "not_required",
+            "cost_estimation_source": None,
+            "routing_status": "not_required",
+        }
+
+    @staticmethod
+    def _generation_metadata(
+        result: AnswerResult,
+        request_id: str,
+    ) -> dict[str, object]:
+        input_tokens = result.input_tokens
+        output_tokens = result.output_tokens
+        total_tokens = (
+            input_tokens + output_tokens
+            if input_tokens is not None and output_tokens is not None
+            else None
+        )
+        return {
+            "request_id": result.request_id or request_id,
+            "selected_provider": result.provider_name,
+            "selected_model": result.model_name,
+            "selected_tier": result.selected_tier,
+            "routing_reason": result.routing_reason,
+            "fallback_applied": result.fallback_applied,
+            "original_tier": result.original_tier,
+            "final_tier": result.final_tier,
+            "total_tokens": total_tokens,
+            "token_usage_status": "actual" if total_tokens is not None else "unknown",
+            "generation_latency_ms": result.latency_ms,
+            "estimated_cost_usd": result.estimated_cost_usd,
+            "cost_status": result.cost_status,
+            "cost_estimation_source": result.cost_estimation_source,
+            "routing_status": "completed" if result.selected_tier else "not_required",
+        }
+
+    @staticmethod
+    def _retrieval_confidence(chunks: Sequence[RetrievedChunk]) -> float:
+        scores = [
+            item.dense_score if item.dense_score is not None else item.score for item in chunks[:3]
+        ]
+        finite_scores = [max(0.0, min(1.0, score)) for score in scores if math.isfinite(score)]
+        return max(finite_scores, default=0.0)
 
     @staticmethod
     def _log_cache_decision(status: str, reason: str, tenant_id: str) -> None:
