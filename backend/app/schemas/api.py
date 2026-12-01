@@ -8,6 +8,10 @@ class AskRequest(BaseModel):
 
     query: str = Field(min_length=4, max_length=2000)
     top_k: int | None = Field(default=None, ge=1, le=20)
+    bypass_cache: bool = Field(
+        default=False,
+        description="Skip both cache lookup and cache writes for this request.",
+    )
 
     @field_validator("query")
     @classmethod
@@ -31,6 +35,14 @@ class AskResponse(BaseModel):
     provider: str
     model: str | None = None
     cache_hit: bool = False
+    cache_status: Literal["exact_hit", "semantic_hit", "miss", "invalidated", "bypassed"] = "miss"
+    cache_reason: str = "not_found"
+    cache_similarity: float | None = None
+    estimated_savings_usd: float = Field(
+        default=0.0,
+        ge=0,
+        description="Estimated provider cost avoided using the cached response's recorded cost.",
+    )
     route: Literal["cheap", "strong"] = "cheap"
     escalated: bool = False
     cost_usd: float = Field(default=0.0, ge=0)
@@ -123,4 +135,12 @@ class CacheStatsResponse(BaseModel):
     total_entries: int
     hits: int
     misses: int
+    exact_hits: int
+    semantic_hits: int
+    invalidations: int
+    bypasses: int
+    hit_rate: float
+    estimated_savings_usd: float = Field(
+        description="Estimated savings from recorded cached-response cost metadata; not actual billing."
+    )
     corpus_version: str

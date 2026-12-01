@@ -1,6 +1,7 @@
 import hashlib
 import inspect
 import logging
+import math
 import threading
 import weakref
 from collections.abc import Iterator, Sequence
@@ -181,6 +182,7 @@ class RagService:
         *,
         allowed_document_ids: Sequence[str] | None = None,
         permission_scope: str = "tenant-default",
+        bypass_cache: bool = False,
     ) -> dict[str, object]:
         with self.tenant_corpus_lock(tenant_id):
             return self._ask_locked(
@@ -189,6 +191,7 @@ class RagService:
                 tenant_id,
                 allowed_document_ids,
                 permission_scope,
+                bypass_cache,
             )
 
     def _ask_locked(
@@ -198,56 +201,121 @@ class RagService:
         tenant_id: str,
         allowed_document_ids: Sequence[str] | None,
         permission_scope: str,
+        bypass_cache: bool,
     ) -> dict[str, object]:
         corpus_invalidated = tenant_id in self._invalidated_tenants
         if corpus_invalidated:
-            return {
+            result = {
                 "status": "insufficient_evidence",
                 "answer": INSUFFICIENT_EVIDENCE_ANSWER,
                 "citations": [],
                 "provider": self.answer_provider.name,
                 "cache_hit": False,
+                "cache_status": "invalidated",
+                "cache_reason": "corpus_changed",
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
                 "route": "cheap",
                 "escalated": False,
                 "cost_usd": 0.0,
                 "input_tokens": 0,
                 "output_tokens": 0,
             }
-        query_vector = self.embedder.embed_query(query)
+            self._log_cache_decision("invalidated", "corpus_changed", tenant_id)
+            return result
         current_version = getattr(
             self.vector_store, "current_corpus_version", lambda _tenant: None
         )(tenant_id)
-        cache_lookup = getattr(self.vector_store, "search_cache", None)
+        semantic_lookup = getattr(self.vector_store, "search_cache", None)
+        exact_lookup = getattr(self.vector_store, "search_exact_cache", None)
         cache_write = getattr(self.vector_store, "upsert_cache", None)
-        if self.semantic_cache_enabled and current_version and cache_lookup is not None:
-            try:
-                cache_kwargs = (
-                    {"permission_scope": permission_scope}
-                    if self._accepts_keyword(cache_lookup, "permission_scope")
-                    else {}
+        exact_write = getattr(self.vector_store, "upsert_exact_cache", None)
+        cache_reason = "cache_disabled" if not self.semantic_cache_enabled else "not_found"
+        cache_status = "bypassed" if bypass_cache else "miss"
+        if bypass_cache:
+            cache_reason = "request_bypass"
+        elif self.semantic_cache_enabled and current_version:
+            cache_allowed = not (
+                any(
+                    function is not None and not self._accepts_keyword(function, "permission_scope")
+                    for function in (exact_lookup, semantic_lookup)
                 )
-                cached = cache_lookup(
+                or (
+                    allowed_document_ids is not None
+                    and any(
+                        function is not None
+                        and not self._accepts_keyword(function, "allowed_document_ids")
+                        for function in (exact_lookup, semantic_lookup)
+                    )
+                )
+            )
+            if not cache_allowed:
+                cache_reason = "permission_validation_unavailable"
+            if exact_lookup is not None and cache_allowed:
+                try:
+                    exact_kwargs = {
+                        key: value
+                        for key, value in {
+                            "permission_scope": permission_scope,
+                            "top_k": top_k,
+                            "allowed_document_ids": allowed_document_ids,
+                        }.items()
+                        if self._accepts_keyword(exact_lookup, key)
+                    }
+                    exact_cached = exact_lookup(
+                        query,
+                        tenant_id,
+                        current_version,
+                        **exact_kwargs,
+                    )
+                except _CACHE_ERRORS as exc:
+                    cache_reason = "lookup_unavailable"
+                    logger.warning(
+                        "Exact cache lookup unavailable (%s); continuing without cache.",
+                        type(exc).__name__,
+                    )
+                else:
+                    if exact_cached is not None:
+                        response, _score = exact_cached
+                        result = self._cached_result(response, "exact_hit", tenant_id, None)
+                        return result
+
+        query_vector = self.embedder.embed_query(query)
+        if (
+            not bypass_cache
+            and self.semantic_cache_enabled
+            and current_version
+            and semantic_lookup is not None
+            and cache_allowed
+        ):
+            try:
+                semantic_kwargs = {
+                    key: value
+                    for key, value in {
+                        "permission_scope": permission_scope,
+                        "top_k": top_k,
+                        "allowed_document_ids": allowed_document_ids,
+                    }.items()
+                    if self._accepts_keyword(semantic_lookup, key)
+                }
+                cached = semantic_lookup(
                     query_vector,
                     tenant_id,
                     current_version,
                     self.cache_threshold,
-                    **cache_kwargs,
+                    **semantic_kwargs,
                 )
             except _CACHE_ERRORS as exc:
-                logger.warning(
-                    "Semantic cache lookup unavailable (%s); continuing without cache.",
-                    type(exc).__name__,
-                )
+                cache_reason = "lookup_unavailable"
+                logger.warning("Semantic cache lookup unavailable (%s).", type(exc).__name__)
             else:
                 if cached is not None:
-                    response, _score = cached
-                    return {
-                        **response,
-                        "cache_hit": True,
-                        "cost_usd": 0.0,
-                        "input_tokens": 0,
-                        "output_tokens": 0,
-                    }
+                    response, similarity = cached
+                    return self._cached_result(response, "semantic_hit", tenant_id, similarity)
+        elif not bypass_cache and not self.semantic_cache_enabled:
+            cache_reason = "cache_disabled"
+
+        self._log_cache_decision(cache_status, cache_reason, tenant_id)
 
         candidate_limit = top_k * self.retrieval_candidate_multiplier
         search_kwargs = {
@@ -320,6 +388,10 @@ class RagService:
                 "citations": [],
                 "provider": self.answer_provider.name,
                 "cache_hit": False,
+                "cache_status": cache_status,
+                "cache_reason": cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
                 "route": "cheap",
                 "escalated": False,
                 "cost_usd": 0.0,
@@ -332,7 +404,13 @@ class RagService:
                 tenant_id,
                 current_version,
                 cache_write,
+                exact_write,
+                query,
+                top_k,
                 permission_scope,
+                cache_status,
+                cache_reason,
+                bypass_cache,
             )
 
         citations = [
@@ -352,6 +430,10 @@ class RagService:
                 "citations": [],
                 "provider": self.answer_provider.name,
                 "cache_hit": False,
+                "cache_status": cache_status,
+                "cache_reason": cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
                 "route": "cheap",
                 "escalated": False,
                 "cost_usd": 0.0,
@@ -366,6 +448,10 @@ class RagService:
                 "provider": answer_result.provider_name or self.answer_provider.name,
                 "model": answer_result.model_name,
                 "cache_hit": False,
+                "cache_status": cache_status,
+                "cache_reason": cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
                 "route": answer_result.route,
                 "escalated": answer_result.escalated,
                 "cost_usd": answer_result.cost_usd,
@@ -380,6 +466,10 @@ class RagService:
                 "provider": answer_result.provider_name or self.answer_provider.name,
                 "model": answer_result.model_name,
                 "cache_hit": False,
+                "cache_status": cache_status,
+                "cache_reason": cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
                 "route": answer_result.route,
                 "escalated": answer_result.escalated,
                 "cost_usd": answer_result.cost_usd,
@@ -392,7 +482,50 @@ class RagService:
             tenant_id,
             current_version,
             cache_write,
+            exact_write,
+            query,
+            top_k,
             permission_scope,
+            cache_status,
+            cache_reason,
+            bypass_cache,
+        )
+
+    @staticmethod
+    def _cached_result(
+        response: dict[str, object],
+        cache_status: str,
+        tenant_id: str,
+        similarity: float | None,
+    ) -> dict[str, object]:
+        estimated_savings = response.get("cost_usd", 0.0)
+        if (
+            not isinstance(estimated_savings, (int, float))
+            or not math.isfinite(estimated_savings)
+            or estimated_savings < 0
+        ):
+            estimated_savings = 0.0
+        RagService._log_cache_decision(cache_status, "validated_entry", tenant_id)
+        return {
+            **response,
+            "cache_hit": True,
+            "cache_status": cache_status,
+            "cache_reason": "validated_entry",
+            "cache_similarity": similarity,
+            "estimated_savings_usd": float(estimated_savings),
+            "cost_usd": 0.0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+        }
+
+    @staticmethod
+    def _log_cache_decision(status: str, reason: str, tenant_id: str) -> None:
+        tenant_fingerprint = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:12]
+        logger.info(
+            "Cache decision status=%s reason=%s tenant_fingerprint=%s",
+            status,
+            reason,
+            tenant_fingerprint,
         )
 
     def invalidate_tenant(self, tenant_id: str) -> None:
@@ -441,25 +574,74 @@ class RagService:
         tenant_id: str,
         corpus_version: str | None,
         cache_write,
+        exact_write,
+        query: str,
+        top_k: int,
         permission_scope: str,
+        cache_status: str,
+        cache_reason: str,
+        bypass_cache: bool,
     ) -> dict[str, object]:
-        if not self.semantic_cache_enabled or not corpus_version or cache_write is None:
+        result.update(
+            {
+                "cache_status": cache_status,
+                "cache_reason": cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
+            }
+        )
+        if (
+            bypass_cache
+            or not self.semantic_cache_enabled
+            or not corpus_version
+            or result.get("status") != "supported"
+        ):
             return result
-        try:
-            cache_write(
-                vector,
-                result,
-                tenant_id,
-                corpus_version,
-                self.cache_ttl_seconds,
-                **(
-                    {"permission_scope": permission_scope}
-                    if self._accepts_keyword(cache_write, "permission_scope")
-                    else {}
-                ),
-            )
-        except _CACHE_ERRORS as exc:
-            logger.warning("Semantic cache write unavailable (%s).", type(exc).__name__)
+        cache_kwargs = (
+            {
+                key: value
+                for key, value in {
+                    "permission_scope": permission_scope,
+                    "top_k": top_k,
+                }.items()
+                if self._accepts_keyword(cache_write, key)
+            }
+            if cache_write is not None
+            else {}
+        )
+        if cache_write is not None:
+            try:
+                cache_write(
+                    vector,
+                    result,
+                    tenant_id,
+                    corpus_version,
+                    self.cache_ttl_seconds,
+                    **cache_kwargs,
+                )
+            except _CACHE_ERRORS as exc:
+                logger.warning("Semantic cache write unavailable (%s).", type(exc).__name__)
+        if exact_write is not None:
+            exact_kwargs = {
+                key: value
+                for key, value in {
+                    "permission_scope": permission_scope,
+                    "top_k": top_k,
+                }.items()
+                if self._accepts_keyword(exact_write, key)
+            }
+            try:
+                exact_write(
+                    query,
+                    vector,
+                    result,
+                    tenant_id,
+                    corpus_version,
+                    self.cache_ttl_seconds,
+                    **exact_kwargs,
+                )
+            except _CACHE_ERRORS as exc:
+                logger.warning("Exact cache write unavailable (%s).", type(exc).__name__)
         return result
 
     @staticmethod

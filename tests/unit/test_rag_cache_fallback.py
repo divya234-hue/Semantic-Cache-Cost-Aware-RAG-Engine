@@ -76,6 +76,52 @@ class CacheUnavailableStore:
         ]
 
 
+class CacheSpyStore(CacheUnavailableStore):
+    def __init__(self) -> None:
+        self.exact_lookups = 0
+        self.semantic_lookups = 0
+        self.exact_writes = 0
+        self.semantic_writes = 0
+
+    def search_exact_cache(
+        self,
+        query: str,
+        tenant_id: str,
+        corpus_version: str,
+        *,
+        permission_scope: str,
+        top_k: int,
+        allowed_document_ids: Sequence[str] | None,
+    ) -> None:
+        del query, tenant_id, corpus_version, permission_scope, top_k, allowed_document_ids
+        self.exact_lookups += 1
+        return None
+
+    def search_cache(
+        self,
+        vector: Sequence[float],
+        tenant_id: str,
+        corpus_version: str,
+        threshold: float,
+        *,
+        permission_scope: str,
+        top_k: int,
+        allowed_document_ids: Sequence[str] | None,
+    ) -> None:
+        del vector, tenant_id, corpus_version, threshold, permission_scope, top_k
+        del allowed_document_ids
+        self.semantic_lookups += 1
+        return None
+
+    def upsert_cache(self, *args, **kwargs) -> None:
+        del args, kwargs
+        self.semantic_writes += 1
+
+    def upsert_exact_cache(self, *args, **kwargs) -> None:
+        del args, kwargs
+        self.exact_writes += 1
+
+
 def test_cache_failure_falls_back_to_retrieval_and_answer(tmp_path) -> None:
     embedder = Embedder()
     service = RagService(
@@ -94,4 +140,39 @@ def test_cache_failure_falls_back_to_retrieval_and_answer(tmp_path) -> None:
 
     assert result["status"] == "supported"
     assert result["cache_hit"] is False
+    assert result["cache_status"] == "miss"
     assert result["citations"][0]["source_path"] == "rag.txt"
+
+
+def test_cache_bypass_skips_lookup_and_writes_without_logging_query(tmp_path, caplog) -> None:
+    embedder = Embedder()
+    store = CacheSpyStore()
+    service = RagService(
+        loader=DocumentLoader(tmp_path, 1024),
+        chunker=TextChunker(embedder.tokenizer, 32, 2),
+        embedder=embedder,
+        vector_store=store,
+        answer_provider=ExtractiveAnswerProvider(),
+        min_retrieval_score=0.2,
+        semantic_cache_enabled=True,
+        cache_threshold=0.9,
+        cache_ttl_seconds=60,
+    )
+    query = "What is RAG?"
+
+    bypassed = service.ask(query, 5, bypass_cache=True)
+    assert bypassed["cache_status"] == "bypassed"
+    assert bypassed["cache_reason"] == "request_bypass"
+    assert bypassed["cache_hit"] is False
+    assert store.exact_lookups == 0
+    assert store.semantic_lookups == 0
+    assert store.exact_writes == 0
+    assert store.semantic_writes == 0
+    assert query not in caplog.text
+
+    missed = service.ask(query, 5)
+    assert missed["cache_status"] == "miss"
+    assert store.exact_lookups == 1
+    assert store.semantic_lookups == 1
+    assert store.exact_writes == 1
+    assert store.semantic_writes == 1

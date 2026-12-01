@@ -1,4 +1,5 @@
 import hashlib
+import math
 import time
 import uuid
 from collections.abc import Sequence
@@ -253,8 +254,12 @@ class QdrantVectorStore:
         threshold: float,
         *,
         permission_scope: str = "tenant-default",
+        top_k: int = 5,
+        allowed_document_ids: Sequence[str] | None = None,
     ) -> tuple[dict[str, Any], float] | None:
-        if not self.client.collection_exists(self.cache_collection_name):
+        if allowed_document_ids == [] or not self.client.collection_exists(
+            self.cache_collection_name
+        ):
             return None
         result = self.client.query_points(
             collection_name=self.cache_collection_name,
@@ -276,21 +281,75 @@ class QdrantVectorStore:
                         key="permission_scope",
                         match=models.MatchValue(value=permission_scope),
                     ),
+                    models.FieldCondition(
+                        key="cache_type",
+                        match=models.MatchValue(value="semantic"),
+                    ),
+                    models.FieldCondition(
+                        key="top_k",
+                        match=models.MatchValue(value=top_k),
+                    ),
                 ]
             ),
-            limit=1,
+            limit=10,
             with_payload=True,
         )
-        if not result.points or result.points[0].score is None:
+        for point in result.points:
+            if (
+                point.score is None
+                or not math.isfinite(point.score)
+                or point.score < threshold
+                or not isinstance(point.payload, dict)
+            ):
+                continue
+            response = self._validated_cache_response(
+                point.payload,
+                tenant_id=tenant_id,
+                corpus_version=corpus_version,
+                permission_scope=permission_scope,
+                top_k=top_k,
+                cache_type="semantic",
+                allowed_document_ids=allowed_document_ids,
+            )
+            if response is not None:
+                return response, float(point.score)
+        return None
+
+    def search_exact_cache(
+        self,
+        query: str,
+        tenant_id: str,
+        corpus_version: str,
+        *,
+        permission_scope: str = "tenant-default",
+        top_k: int = 5,
+        allowed_document_ids: Sequence[str] | None = None,
+    ) -> tuple[dict[str, Any], float] | None:
+        if allowed_document_ids == [] or not self.client.collection_exists(
+            self.cache_collection_name
+        ):
             return None
-        point = result.points[0]
-        if point.score < threshold or not isinstance(point.payload, dict):
+        point_id = self._exact_cache_point_id(
+            query, tenant_id, corpus_version, permission_scope, top_k
+        )
+        records = self.client.retrieve(
+            collection_name=self.cache_collection_name,
+            ids=[point_id],
+            with_payload=True,
+            with_vectors=False,
+        )
+        if not records or not isinstance(records[0].payload, dict):
             return None
-        payload = point.payload
-        response = payload.get("response")
-        if not isinstance(response, dict):
-            return None
-        return response, float(point.score)
+        response = self._validated_cache_response(
+            records[0].payload,
+            tenant_id=tenant_id,
+            corpus_version=corpus_version,
+            permission_scope=permission_scope,
+            top_k=top_k,
+            cache_type="exact",
+            allowed_document_ids=allowed_document_ids,
+        )
+        return (response, 1.0) if response is not None else None
 
     def upsert_cache(
         self,
@@ -301,8 +360,10 @@ class QdrantVectorStore:
         ttl_seconds: int,
         *,
         permission_scope: str = "tenant-default",
+        top_k: int = 5,
     ) -> None:
         current_time = time.time()
+        source_document_ids = self._source_document_ids(response)
         if not self.client.collection_exists(self.cache_collection_name):
             self.client.create_collection(
                 collection_name=self.cache_collection_name,
@@ -338,14 +399,20 @@ class QdrantVectorStore:
                     id=str(
                         uuid.uuid5(
                             uuid.NAMESPACE_URL,
-                            f"{tenant_id}:{corpus_version}:{permission_scope}:{vector_fingerprint}",
+                            (
+                                f"semantic:{tenant_id}:{corpus_version}:{permission_scope}:"
+                                f"{top_k}:{vector_fingerprint}"
+                            ),
                         )
                     ),
                     vector=list(vector),
                     payload={
+                        "cache_type": "semantic",
                         "tenant_id": tenant_id,
                         "corpus_version": corpus_version,
                         "permission_scope": permission_scope,
+                        "top_k": top_k,
+                        "source_document_ids": source_document_ids,
                         "created_at": current_time,
                         "expires_at": current_time + ttl_seconds,
                         "response": response,
@@ -354,6 +421,136 @@ class QdrantVectorStore:
             ],
             wait=True,
         )
+
+    def upsert_exact_cache(
+        self,
+        query: str,
+        vector: Sequence[float],
+        response: dict[str, Any],
+        tenant_id: str,
+        corpus_version: str,
+        ttl_seconds: int,
+        *,
+        permission_scope: str = "tenant-default",
+        top_k: int = 5,
+    ) -> None:
+        current_time = time.time()
+        source_document_ids = self._source_document_ids(response)
+        if not self.client.collection_exists(self.cache_collection_name):
+            self.client.create_collection(
+                collection_name=self.cache_collection_name,
+                vectors_config=models.VectorParams(
+                    size=self.vector_size,
+                    distance=models.Distance.COSINE,
+                ),
+            )
+        normalized_query = " ".join(query.casefold().split())
+        query_hash = hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()
+        self.client.upsert(
+            collection_name=self.cache_collection_name,
+            points=[
+                models.PointStruct(
+                    id=self._exact_cache_point_id(
+                        query, tenant_id, corpus_version, permission_scope, top_k
+                    ),
+                    vector=list(vector),
+                    payload={
+                        "cache_type": "exact",
+                        "tenant_id": tenant_id,
+                        "corpus_version": corpus_version,
+                        "permission_scope": permission_scope,
+                        "top_k": top_k,
+                        "exact_query_hash": query_hash,
+                        "source_document_ids": source_document_ids,
+                        "created_at": current_time,
+                        "expires_at": current_time + ttl_seconds,
+                        "response": response,
+                    },
+                )
+            ],
+            wait=True,
+        )
+
+    @staticmethod
+    def _exact_cache_point_id(
+        query: str,
+        tenant_id: str,
+        corpus_version: str,
+        permission_scope: str,
+        top_k: int,
+    ) -> str:
+        normalized_query = " ".join(query.casefold().split())
+        query_hash = hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()
+        return str(
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"exact:{tenant_id}:{corpus_version}:{permission_scope}:{top_k}:{query_hash}",
+            )
+        )
+
+    @staticmethod
+    def _source_document_ids(response: dict[str, Any]) -> list[str]:
+        citations = response.get("citations")
+        if not isinstance(citations, list):
+            return []
+        return sorted(
+            {
+                citation["document_id"]
+                for citation in citations
+                if isinstance(citation, dict)
+                and isinstance(citation.get("document_id"), str)
+                and citation["document_id"]
+            }
+        )
+
+    @classmethod
+    def _validated_cache_response(
+        cls,
+        payload: dict[str, Any],
+        *,
+        tenant_id: str,
+        corpus_version: str,
+        permission_scope: str,
+        top_k: int,
+        cache_type: str,
+        allowed_document_ids: Sequence[str] | None,
+    ) -> dict[str, Any] | None:
+        expires_at = payload.get("expires_at")
+        response = payload.get("response")
+        citations = response.get("citations") if isinstance(response, dict) else None
+        source_document_ids = payload.get("source_document_ids")
+        if (
+            payload.get("cache_type") != cache_type
+            or payload.get("tenant_id") != tenant_id
+            or payload.get("corpus_version") != corpus_version
+            or payload.get("permission_scope") != permission_scope
+            or payload.get("top_k") != top_k
+            or isinstance(expires_at, bool)
+            or not isinstance(expires_at, (int, float))
+            or not math.isfinite(expires_at)
+            or not expires_at > time.time()
+            or not isinstance(response, dict)
+            or response.get("status") != "supported"
+            or not isinstance(citations, list)
+            or not citations
+            or any(
+                not isinstance(citation, dict)
+                or not isinstance(citation.get("document_id"), str)
+                or not citation["document_id"]
+                for citation in citations
+            )
+            or not isinstance(source_document_ids, list)
+            or any(not isinstance(document_id, str) for document_id in source_document_ids)
+        ):
+            return None
+        cited_document_ids = cls._source_document_ids(response)
+        if not cited_document_ids or sorted(set(source_document_ids)) != cited_document_ids:
+            return None
+        if allowed_document_ids is not None and not set(cited_document_ids).issubset(
+            allowed_document_ids
+        ):
+            return None
+        return response
 
     def invalidate_cache(self, tenant_id: str, corpus_version: str | None = None) -> None:
         if not self.client.collection_exists(self.cache_collection_name):
@@ -395,31 +592,34 @@ class QdrantVectorStore:
         self,
         tenant_id: str,
         corpus_version: str,
-        permission_scope: str = "tenant-default",
+        permission_scope: str | None = None,
     ) -> int:
         if not self.client.collection_exists(self.cache_collection_name):
             return 0
+        conditions = [
+            models.FieldCondition(
+                key="tenant_id",
+                match=models.MatchValue(value=tenant_id),
+            ),
+            models.FieldCondition(
+                key="corpus_version",
+                match=models.MatchValue(value=corpus_version),
+            ),
+            models.FieldCondition(
+                key="expires_at",
+                range=models.Range(gt=time.time()),
+            ),
+        ]
+        if permission_scope is not None:
+            conditions.append(
+                models.FieldCondition(
+                    key="permission_scope",
+                    match=models.MatchValue(value=permission_scope),
+                )
+            )
         return self.client.count(
             collection_name=self.cache_collection_name,
-            count_filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="tenant_id", match=models.MatchValue(value=tenant_id)
-                    ),
-                    models.FieldCondition(
-                        key="corpus_version",
-                        match=models.MatchValue(value=corpus_version),
-                    ),
-                    models.FieldCondition(
-                        key="expires_at",
-                        range=models.Range(gt=time.time()),
-                    ),
-                    models.FieldCondition(
-                        key="permission_scope",
-                        match=models.MatchValue(value=permission_scope),
-                    ),
-                ]
-            ),
+            count_filter=models.Filter(must=conditions),
             exact=True,
         ).count
 

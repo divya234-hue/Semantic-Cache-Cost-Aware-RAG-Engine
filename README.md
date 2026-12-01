@@ -145,6 +145,35 @@ API documentation is available at http://127.0.0.1:8000/docs while the backend i
 
 Unsafe cookie-authenticated requests require the CSRF token in `X-CSRF-Token`; the frontend client manages this.
 
+### Cache request and decision metadata
+
+`POST /api/v1/ask` accepts `{"query":"...","top_k":5,"bypass_cache":false}`.
+Set `bypass_cache` to `true` to skip both cache lookups and writes for that
+request. Responses keep the compatible `cache_hit` boolean and include
+`cache_status` (`exact_hit`, `semantic_hit`, `miss`, `invalidated`, or
+`bypassed`), a non-sensitive `cache_reason`, and `cache_similarity` for
+semantic hits. Exact normalized-query matching is checked before embedding;
+semantic lookup follows only after an exact miss.
+
+Both paths are scoped by tenant, permission scope, corpus version, and
+`top_k`. Stored citations are checked against the caller's current allowed
+document IDs before an answer is returned. An answer with no valid citations
+is not cacheable. TTL is enforced on both paths, and corpus reindexing,
+document changes, or explicit invalidation prevent stale answers from being
+served.
+
+`GET /api/v1/cache/stats` reports exact/semantic hits, misses, invalidations,
+bypasses, and a hit rate over cache-eligible requests (bypasses and
+invalidated requests are excluded from the denominator). `estimated_savings_usd`
+is derived only from a cached answer's recorded configured-price estimate; it
+is not actual provider billing or a measured invoice saving. Missing or
+invalid cost metadata contributes zero. Request logs include a hashed tenant
+fingerprint and decision reason, never the query text.
+
+The Phase 3 cache tests cover tenant and permission isolation, corpus-version
+freshness, TTL, semantic thresholds, exact and semantic hits, bypass, cache
+misses, invalidation, and persisted decision statistics.
+
 ## Roles & permissions
 
 | Capability | ADMIN | EDITOR | VIEWER |
@@ -175,7 +204,7 @@ Use `.env.example` as the reference. Common settings:
 | `QDRANT_USE_LOCAL_STORAGE`, `QDRANT_LOCAL_PATH` | Embedded/local Qdrant settings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | Remote Qdrant configuration |
 | `SEMANTIC_CACHE_ENABLED` | Enable/disable semantic caching |
-| `SEMANTIC_CACHE_THRESHOLD`, `SEMANTIC_CACHE_TTL_SECONDS` | Cache similarity threshold and expiry |
+| `SEMANTIC_CACHE_THRESHOLD`, `SEMANTIC_CACHE_TTL_SECONDS` | Semantic similarity threshold and expiry for exact and semantic entries |
 | `LLM_PROVIDER` | Provider selection (mock/local or configured external adapter) |
 | `OPENAI_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional provider credentials |
 | `OLLAMA_BASE_URL` | Ollama endpoint |

@@ -9,7 +9,7 @@ focused tests pass.
 - [x] Phase 1 — Inspect architecture and record the baseline.
 - [x] Phase 2 — Dense + BM25 retrieval, reciprocal-rank fusion, and optional
   local cross-encoder reranking.
-- [ ] Phase 3 — Exact-match cache, bypass, and freshness/permission validation.
+- [x] Phase 3 — Exact-match cache, bypass, and freshness/permission validation.
 - [ ] Phase 4 — Cost-aware routing, provider fallback, and estimated-vs-actual cost.
 - [ ] Phase 5 — Persistent observability and reproducible evaluation with a real
   20-case starter dataset and JSON/Markdown reports.
@@ -29,8 +29,10 @@ focused tests pass.
   tenant-scoped schema; BM25 currently scans the allowed Qdrant payloads.
 - Documents: detect duplicate content and track per-document versions. Current
   corpus hashing invalidates cache/index state but is not document versioning.
-- Cache: add exact-match lookup, request-level bypass, decision explanations,
-  and document-level freshness validation.
+- Cache: add cache-entry eviction/compaction for expired exact-match records;
+  document freshness is currently validated through application-triggered
+  corpus invalidation/reindexing. External filesystem edits are not detected
+  until the corpus is reindexed.
 - Routing: add explicit model availability/complexity policy and provider-failure
   fallback. Existing confidence escalation and provider-reported token usage
   remain available.
@@ -88,3 +90,26 @@ focused tests pass.
 - `python -m compileall -q backend tests` — passed.
 - The frontend was not modified; its baseline test/build commands could not
   start because `node_modules` is absent.
+
+## Phase 3 implementation
+
+- Added separate exact normalized-query and semantic-vector cache paths.
+- Cache keys/filters include tenant, permission scope, corpus version, and
+  `top_k`; cached citation document IDs are independently validated against
+  current permissions before returning an answer.
+- Both paths enforce TTL. Cache bypass skips reads and writes. Cache decisions
+  are returned as response metadata and logged without query text.
+- Document upload/delete, ingestion, explicit invalidation, and permission
+  changes purge tenant cache entries; each cache hit also validates cited
+  document IDs against the current allowed-document set.
+- SQLite request metrics now persist exact/semantic hits, misses, bypasses,
+  invalidated decisions, invalidation events, and estimated savings. Savings
+  use cached response cost metadata only and are explicitly labeled estimated.
+- Validation:
+  - `python -m pytest -q` — 37 passed.
+  - `python -m ruff check backend tests` — passed.
+  - Changed-file `ruff format --check` — passed.
+  - `python -m compileall -q backend tests` — passed.
+- Repository-wide format check still flags three untouched baseline files:
+  `backend/app/__init__.py`, `backend/app/core/__init__.py`, and
+  `backend/app/services/document_loader.py`.

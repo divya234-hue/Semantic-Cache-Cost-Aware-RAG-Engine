@@ -203,6 +203,7 @@ def test_authenticated_tenant_upload_ingest_cache_and_invalidation(tmp_path: Pat
         assert first.status_code == 200
         assert first.json()["status"] == "supported"
         assert first.json()["cache_hit"] is False
+        assert first.json()["cache_status"] == "miss"
         assert first.json()["citations"][0]["source_path"] == "rag.txt"
 
         hit = client.post(
@@ -211,7 +212,27 @@ def test_authenticated_tenant_upload_ingest_cache_and_invalidation(tmp_path: Pat
             json={"query": "What is RAG?", "top_k": 5},
         )
         assert hit.json()["cache_hit"] is True
+        assert hit.json()["cache_status"] == "exact_hit"
         assert hit.json()["citations"] == first.json()["citations"]
+
+        bypassed = client.post(
+            "/api/v1/ask",
+            headers=tenant_a,
+            json={"query": "What is RAG?", "top_k": 5, "bypass_cache": True},
+        )
+        assert bypassed.json()["cache_hit"] is False
+        assert bypassed.json()["cache_status"] == "bypassed"
+
+        semantic_hit = client.post(
+            "/api/v1/ask",
+            headers=tenant_a,
+            json={
+                "query": "Explain the document retrieval and language generation?",
+                "top_k": 5,
+            },
+        )
+        assert semantic_hit.json()["cache_hit"] is True
+        assert semantic_hit.json()["cache_status"] == "semantic_hit"
 
         other_tenant = client.post(
             "/api/v1/ask",
@@ -222,9 +243,14 @@ def test_authenticated_tenant_upload_ingest_cache_and_invalidation(tmp_path: Pat
         assert other_tenant.json()["cache_hit"] is False
 
         stats = client.get("/api/v1/cache/stats", headers=tenant_a).json()
-        assert stats["total_entries"] == 1
-        assert stats["hits"] == 1
+        assert stats["total_entries"] == 2
+        assert stats["hits"] == 2
+        assert stats["exact_hits"] == 1
+        assert stats["semantic_hits"] == 1
         assert stats["misses"] == 1
+        assert stats["bypasses"] == 1
+        assert stats["hit_rate"] == 66.67
+        assert stats["estimated_savings_usd"] == 0.0
 
         assert client.post("/api/v1/cache/invalidate", headers=tenant_a).status_code == 200
         assert client.get("/api/v1/cache/stats", headers=tenant_a).json()["total_entries"] == 0
@@ -250,14 +276,13 @@ def test_authenticated_tenant_upload_ingest_cache_and_invalidation(tmp_path: Pat
         )
         assert changed.status_code == 200
         assert client.get("/api/v1/cache/stats", headers=tenant_a).json()["total_entries"] == 0
-        assert (
-            client.post(
-                "/api/v1/ask",
-                headers=tenant_a,
-                json={"query": "What is RAG?", "top_k": 5},
-            ).json()["status"]
-            == "insufficient_evidence"
-        )
+        invalidated_answer = client.post(
+            "/api/v1/ask",
+            headers=tenant_a,
+            json={"query": "What is RAG?", "top_k": 5},
+        ).json()
+        assert invalidated_answer["status"] == "insufficient_evidence"
+        assert invalidated_answer["cache_status"] == "invalidated"
 
         second_ingest = client.post("/api/v1/ingest", headers=tenant_a)
         assert second_ingest.status_code == 200
@@ -274,21 +299,20 @@ def test_authenticated_tenant_upload_ingest_cache_and_invalidation(tmp_path: Pat
 
         metrics_a = client.get("/api/v1/metrics", headers=tenant_a).json()
         metrics_b = client.get("/api/v1/metrics", headers=tenant_b).json()
-        assert metrics_a["cache_hit_count"] == 1
-        assert metrics_a["total_requests"] == 5
+        assert metrics_a["cache_hit_count"] == 2
+        assert metrics_a["total_requests"] == 7
         assert metrics_b["total_requests"] == 1
         assert metrics_a["indexed_documents"] == 2
 
         deleted = client.delete("/api/v1/documents/rag.txt", headers=tenant_a)
         assert deleted.status_code == 200
-        assert (
-            client.post(
-                "/api/v1/ask",
-                headers=tenant_a,
-                json={"query": "What is RAG?", "top_k": 5},
-            ).json()["status"]
-            == "insufficient_evidence"
-        )
+        invalidated_after_delete = client.post(
+            "/api/v1/ask",
+            headers=tenant_a,
+            json={"query": "What is RAG?", "top_k": 5},
+        ).json()
+        assert invalidated_after_delete["status"] == "insufficient_evidence"
+        assert invalidated_after_delete["cache_status"] == "invalidated"
         metrics_after_delete = client.get("/api/v1/metrics", headers=tenant_a).json()
         assert metrics_after_delete["indexed_documents"] == 0
         assert metrics_after_delete["indexed_chunks"] == 0

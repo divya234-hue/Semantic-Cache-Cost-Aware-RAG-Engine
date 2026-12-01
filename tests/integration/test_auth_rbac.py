@@ -399,6 +399,7 @@ def test_rbac_tenant_and_document_permission_cache_isolation(tmp_path: Path) -> 
         assert bravo_answer["status"] == "supported"
         assert {citation["source_path"] for citation in bravo_answer["citations"]} == {"bravo.txt"}
         assert bravo_answer["cache_hit"] is False
+        assert bravo_answer["cache_status"] == "miss"
 
         _use_cookies(client, admin_cookies)
         edit_grant = client.put(

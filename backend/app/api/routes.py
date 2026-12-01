@@ -154,6 +154,7 @@ def readiness(
 def ingest_documents(
     service: Annotated[RagService, Depends(get_rag_service)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
+    metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
 ) -> IngestResponse:
     _require_role(tenant, UserRole.ADMIN, UserRole.EDITOR)
     try:
@@ -167,6 +168,7 @@ def ingest_documents(
             status_code=422,
             detail="One or more corpus documents could not be read.",
         ) from exc
+    metrics.record_cache_invalidation(tenant.tenant_id, "corpus_reindexed")
     return IngestResponse(
         documents_ingested=document_count,
         chunks_indexed=chunk_count,
@@ -192,6 +194,7 @@ def ask(
             tenant.tenant_id,
             allowed_document_ids=document_ids,
             permission_scope=permission_scope(db, tenant),
+            bypass_cache=payload.bypass_cache,
         )
     except ProviderError as exc:
         logger.warning("Configured answer provider failed (%s).", type(exc).__name__)
@@ -209,6 +212,8 @@ def ask(
         float(result.get("cost_usd", 0.0)),
         int(result.get("input_tokens", 0)),
         int(result.get("output_tokens", 0)),
+        str(result.get("cache_status", "miss")),
+        float(result.get("estimated_savings_usd", 0.0)),
     )
     return AskResponse.model_validate(result)
 
@@ -285,6 +290,7 @@ async def upload_document(
     settings: Annotated[Settings, Depends(get_settings)],
     service: Annotated[RagService, Depends(get_rag_service)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
+    metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     db: DatabaseSession,
 ) -> DocumentUploadResponse:
     _require_role(tenant, UserRole.ADMIN, UserRole.EDITOR)
@@ -296,7 +302,9 @@ async def upload_document(
                 status_code=400,
                 detail="Upload exactly one document using the multipart field 'file'.",
             )
-        return await _persist_document(file, settings, service, tenant, db)
+        result = await _persist_document(file, settings, service, tenant, db)
+        metrics.record_cache_invalidation(tenant.tenant_id, "document_uploaded")
+        return result
     finally:
         await form.close()
 
@@ -397,6 +405,7 @@ def delete_document(
     settings: Annotated[Settings, Depends(get_settings)],
     service: Annotated[RagService, Depends(get_rag_service)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
+    metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     db: DatabaseSession,
 ) -> DocumentDeleteResponse:
     if not _is_safe_filename(filename) or Path(filename).suffix.lower() not in {".txt", ".pdf"}:
@@ -419,6 +428,7 @@ def delete_document(
             )
         target_path.unlink()
         service.invalidate_tenant(tenant.tenant_id)
+        metrics.record_cache_invalidation(tenant.tenant_id, "document_deleted")
         record = get_document_record(db, tenant.tenant_id, filename)
         if record is not None:
             db.delete(record)
@@ -444,12 +454,13 @@ def get_metrics_summary(
     tenant: Annotated[AuthContext, Depends(get_tenant)],
 ) -> MetricsSummaryResponse:
     snapshot = metrics.snapshot(tenant.tenant_id)
+    eligible_cache_requests = snapshot["cache_hits"] + snapshot["cache_misses"]
     return MetricsSummaryResponse(
         total_requests=snapshot["total_requests"],
         cache_hit_count=snapshot["cache_hits"],
         cache_miss_count=snapshot["cache_misses"],
-        cache_hit_rate=round(snapshot["cache_hits"] / snapshot["total_requests"] * 100, 2)
-        if snapshot["total_requests"]
+        cache_hit_rate=round(snapshot["cache_hits"] / eligible_cache_requests * 100, 2)
+        if eligible_cache_requests
         else 0.0,
         avg_latency_ms=round(snapshot["avg_latency_ms"], 2),
         p50_latency_ms=round(snapshot["p50_latency_ms"], 2),
@@ -471,18 +482,13 @@ def get_cache_stats(
     service: Annotated[RagService, Depends(get_rag_service)],
     metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
-    db: DatabaseSession,
 ) -> CacheStatsResponse:
     version = getattr(service.vector_store, "current_corpus_version", lambda _tenant: None)(
         tenant.tenant_id
     )
     snapshot = metrics.snapshot(tenant.tenant_id)
     count_entries = getattr(service.vector_store, "cache_entry_count", None)
-    total_entries = (
-        count_entries(tenant.tenant_id, version, permission_scope(db, tenant))
-        if version and count_entries
-        else 0
-    )
+    total_entries = count_entries(tenant.tenant_id, version) if version and count_entries else 0
     return CacheStatsResponse(
         enabled=settings.SEMANTIC_CACHE_ENABLED,
         threshold=settings.SEMANTIC_CACHE_THRESHOLD,
@@ -490,6 +496,17 @@ def get_cache_stats(
         total_entries=total_entries,
         hits=snapshot["cache_hits"],
         misses=snapshot["cache_misses"],
+        exact_hits=snapshot["exact_cache_hits"],
+        semantic_hits=snapshot["semantic_cache_hits"],
+        invalidations=snapshot["cache_invalidations"],
+        bypasses=snapshot["cache_bypasses"],
+        hit_rate=round(
+            snapshot["cache_hits"] / (snapshot["cache_hits"] + snapshot["cache_misses"]) * 100,
+            2,
+        )
+        if snapshot["cache_hits"] + snapshot["cache_misses"]
+        else 0.0,
+        estimated_savings_usd=round(snapshot["estimated_cache_savings_usd"], 8),
         corpus_version=version or "none",
     )
 
@@ -498,10 +515,12 @@ def get_cache_stats(
 def invalidate_cache(
     service: Annotated[RagService, Depends(get_rag_service)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
+    metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
 ) -> dict[str, str]:
     _require_role(tenant, UserRole.ADMIN, UserRole.EDITOR)
     service.invalidate_cache(tenant.tenant_id)
-    return {"status": "success", "message": "Tenant semantic cache invalidated."}
+    metrics.record_cache_invalidation(tenant.tenant_id, "manual")
+    return {"status": "success", "message": "Tenant cache invalidated."}
 
 
 @router.get(
@@ -546,7 +565,9 @@ def set_document_permissions(
     filename: str,
     payload: DocumentPermissionsRequest,
     settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[RagService, Depends(get_rag_service)],
     tenant: Annotated[AuthContext, Depends(get_tenant)],
+    metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     db: DatabaseSession,
 ) -> DocumentPermissionsResponse:
     _require_role(tenant, UserRole.ADMIN)
@@ -576,4 +597,6 @@ def set_document_permissions(
             for permission in payload.permissions
         ],
     )
+    service.invalidate_cache(tenant.tenant_id)
+    metrics.record_cache_invalidation(tenant.tenant_id, "permissions_changed")
     return DocumentPermissionsResponse(permissions=payload.permissions)

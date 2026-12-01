@@ -86,7 +86,40 @@ def test_metrics_store_migrates_legacy_schema_without_losing_rows(tmp_path) -> N
         store.close()
 
 
-def test_qdrant_cache_enforces_tenant_and_ttl(tmp_path) -> None:
+def test_metrics_store_persists_cache_decisions_and_estimated_savings(tmp_path) -> None:
+    store = MetricsStore(tmp_path / "cache-decisions.sqlite3", max_records=100)
+    try:
+        store.record(
+            "tenant-a",
+            4.0,
+            True,
+            "cache",
+            False,
+            0.0,
+            0,
+            0,
+            "exact_hit",
+            0.012,
+        )
+        store.record("tenant-a", 5.0, True, "cache", False, 0.0, 0, 0, "semantic_hit", 0.003)
+        store.record("tenant-a", 7.0, False, "cheap", False, 0.001, 10, 5, "miss")
+        store.record("tenant-a", 3.0, False, "cheap", False, 0.0, 0, 0, "bypassed")
+        store.record("tenant-a", 2.0, False, "cheap", False, 0.0, 0, 0, "invalidated")
+        store.record_cache_invalidation("tenant-a", "permissions_changed")
+
+        snapshot = store.snapshot("tenant-a")
+        assert snapshot["cache_hits"] == 2
+        assert snapshot["cache_misses"] == 1
+        assert snapshot["exact_cache_hits"] == 1
+        assert snapshot["semantic_cache_hits"] == 1
+        assert snapshot["cache_invalidations"] == 2
+        assert snapshot["cache_bypasses"] == 1
+        assert snapshot["estimated_cache_savings_usd"] == pytest.approx(0.015)
+    finally:
+        store.close()
+
+
+def test_qdrant_semantic_cache_enforces_scope_permissions_version_and_threshold(tmp_path) -> None:
     store = QdrantVectorStore(
         path=str(tmp_path / "qdrant"),
         collection_name="cache_expiry_test",
@@ -96,17 +129,206 @@ def test_qdrant_cache_enforces_tenant_and_ttl(tmp_path) -> None:
         response = {
             "status": "supported",
             "answer": "The answer.",
-            "citations": [],
+            "citations": [{"document_id": "doc-a", "chunk_id": "chunk-a", "source_path": "a.txt"}],
             "provider": "local-extractive",
+            "cost_usd": 0.001,
         }
-        store.upsert_cache([1.0, 0.0], response, "tenant-a", "version-a", ttl_seconds=60)
-        assert store.search_cache([1.0, 0.0], "tenant-a", "version-a", 0.9) is not None
-        assert store.search_cache([1.0, 0.0], "tenant-b", "version-a", 0.9) is None
+        store.upsert_cache(
+            [1.0, 0.0],
+            response,
+            "tenant-a",
+            "version-a",
+            ttl_seconds=60,
+            permission_scope="user-a-scope",
+            top_k=3,
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-a",
+                0.9,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is not None
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-b",
+                "version-a",
+                0.9,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-a",
+                0.9,
+                permission_scope="changed-permission-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-a",
+                0.9,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-b"],
+            )
+            is None
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-b",
+                0.9,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-a",
+                1.01,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
 
-        store.upsert_cache([1.0, 0.0], response, "tenant-a", "version-a", ttl_seconds=0)
-        assert store.search_cache([1.0, 0.0], "tenant-a", "version-a", 0.9) is None
+        store.upsert_cache(
+            [1.0, 0.0],
+            response,
+            "tenant-a",
+            "version-a",
+            ttl_seconds=0,
+            permission_scope="user-a-scope",
+            top_k=3,
+        )
+        assert (
+            store.search_cache(
+                [1.0, 0.0],
+                "tenant-a",
+                "version-a",
+                0.9,
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
         store.invalidate_cache("tenant-a")
         assert store.cache_entry_count("tenant-a", "version-a") == 0
+    finally:
+        store.client.close()
+
+
+def test_qdrant_exact_cache_is_separate_and_permission_checked(tmp_path) -> None:
+    store = QdrantVectorStore(
+        path=str(tmp_path / "qdrant-exact"),
+        collection_name="exact_cache_test",
+        vector_size=2,
+    )
+    response = {
+        "status": "supported",
+        "answer": "The exact answer.",
+        "citations": [{"document_id": "doc-a", "chunk_id": "chunk-a", "source_path": "a.txt"}],
+        "provider": "local-extractive",
+    }
+    try:
+        store.upsert_exact_cache(
+            "  What   is RAG? ",
+            [1.0, 0.0],
+            response,
+            "tenant-a",
+            "version-a",
+            ttl_seconds=60,
+            permission_scope="user-a-scope",
+            top_k=3,
+        )
+        exact_hit = store.search_exact_cache(
+            "what is rag?",
+            "tenant-a",
+            "version-a",
+            permission_scope="user-a-scope",
+            top_k=3,
+            allowed_document_ids=["doc-a"],
+        )
+        assert exact_hit is not None
+        assert exact_hit[0]["answer"] == "The exact answer."
+        assert (
+            store.search_exact_cache(
+                "what is rag?",
+                "tenant-a",
+                "version-a",
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-b"],
+            )
+            is None
+        )
+        store.upsert_exact_cache(
+            "expired exact query",
+            [1.0, 0.0],
+            response,
+            "tenant-a",
+            "version-a",
+            ttl_seconds=0,
+            permission_scope="user-a-scope",
+            top_k=3,
+        )
+        assert (
+            store.search_exact_cache(
+                "expired exact query",
+                "tenant-a",
+                "version-a",
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
+        assert (
+            store.search_exact_cache(
+                "what is rag?",
+                "tenant-a",
+                "version-a",
+                permission_scope="user-a-scope",
+                top_k=4,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
+        assert (
+            store.search_exact_cache(
+                "what is rag?",
+                "tenant-a",
+                "version-b",
+                permission_scope="user-a-scope",
+                top_k=3,
+                allowed_document_ids=["doc-a"],
+            )
+            is None
+        )
     finally:
         store.client.close()
 
