@@ -25,6 +25,12 @@ const mocks = vi.hoisted(() => ({
     getSettings: vi.fn(),
     getCacheStats: vi.fn(),
     getReadiness: vi.fn(),
+    getEvaluationHealth: vi.fn(),
+    getEvaluationDatasets: vi.fn(),
+    getEvaluationRuns: vi.fn(),
+    getEvaluationRun: vi.fn(),
+    getEvaluationMetrics: vi.fn(),
+    runEvaluation: vi.fn(),
   },
 }))
 
@@ -131,6 +137,92 @@ describe('authentication UI', () => {
     expect(screen.getByText('VIEWER')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Team & access' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'System & settings' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Evaluation' })).toBeNull()
+  })
+
+  it('lets an admin run a dataset evaluation and view returned results', async () => {
+    const admin: AuthUser = { ...viewer, role: 'ADMIN' }
+    const detail = {
+      run_id: 'run-1',
+      dataset_id: 'synthetic-rag-v1',
+      dataset_version: '1',
+      status: 'completed',
+      created_at: '2025-01-01T00:00:00Z',
+      success_count: 20,
+      failure_count: 0,
+      retrieval: { '5': { recall: 0.75, mrr: 0.5 } },
+      answer_quality: { heuristic_keyword_coverage: 0.8 },
+      latency: { total_ms: { count: 20, mean_ms: 12, p95_ms: 20 } },
+      cost: { estimated_total_usd: null, actual_cost_usd: null, status: 'unknown' },
+      stage_availability: { reranking_ms: 'disabled', model_routing_ms: 'not_used' },
+    }
+    vi.mocked(authApi.me).mockResolvedValue(admin)
+    vi.mocked(authApi.listUsers).mockResolvedValue([])
+    vi.mocked(ragApi.getSettings).mockResolvedValue({
+      app_name: 'Test RAG',
+      app_env: 'testing',
+      log_level: 'INFO',
+      corpus_dir: '/tmp/documents',
+      corpus_version: 'v1',
+      embedding_model: 'hash',
+      embedding_dimension: 96,
+      qdrant_local_path: '/tmp/qdrant',
+      qdrant_collection: 'documents',
+      semantic_cache_enabled: true,
+      cache_threshold: 0.9,
+      cache_ttl_seconds: 86400,
+      llm_provider: 'mock',
+      cheap_model: 'cheap',
+      strong_model: 'strong',
+      escalation_enabled: false,
+      cheap_input_price: null,
+      cheap_output_price: null,
+      strong_input_price: null,
+      strong_output_price: null,
+      tenant_auth_enabled: true,
+    })
+    vi.mocked(ragApi.getEvaluationHealth).mockResolvedValue({
+      status: 'ready',
+      dataset_count: 1,
+      provider_calls_enabled: false,
+      maximum_cases_per_run: 50,
+    })
+    vi.mocked(ragApi.getEvaluationDatasets).mockResolvedValue([
+      {
+        dataset_id: 'synthetic-rag-v1',
+        version: '1',
+        name: 'Synthetic benchmark',
+        synthetic: true,
+        case_count: 20,
+        document_count: 4,
+      },
+    ])
+    vi.mocked(ragApi.getEvaluationRuns).mockResolvedValue([])
+    vi.mocked(ragApi.getEvaluationMetrics).mockResolvedValue({
+      run_count: 0,
+      completed_count: 0,
+      failed_count: 0,
+      dataset_count: 0,
+      datasets: [],
+      successful_cases: 0,
+      failed_cases: 0,
+    })
+    vi.mocked(ragApi.runEvaluation).mockResolvedValue(detail)
+    vi.mocked(ragApi.getEvaluationRun).mockResolvedValue(detail)
+
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Evaluation' }))
+    expect(await screen.findByRole('heading', { name: 'RAG evaluation' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Run evaluation' }))
+
+    expect(await screen.findByText('synthetic-rag-v1 · completed')).toBeTruthy()
+    expect(vi.mocked(ragApi.runEvaluation).mock.calls[0]?.[0]).toEqual({
+      dataset_id: 'synthetic-rag-v1',
+      k_values: [1, 3, 5],
+      compare_cache: true,
+    })
+    const recallMetric = await screen.findByText('Recall@5')
+    expect(recallMetric.parentElement?.textContent).toContain('0.750')
   })
 
   it('creates an account and tenant from the registration form', async () => {

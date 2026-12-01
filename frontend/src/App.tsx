@@ -7,6 +7,7 @@ import {
   Clock3,
   Database,
   FileText,
+  FlaskConical,
   Gauge,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AnswerCard } from './components/AnswerCard'
 import { DocumentList } from './components/DocumentList'
+import { EvaluationPage } from './components/EvaluationPage'
 import { MetricCard } from './components/MetricCard'
 import { authApi, getApiErrorMessage, ragApi } from './api'
 import type {
@@ -41,7 +43,7 @@ import type {
 } from './api'
 import './App.css'
 
-type Page = 'dashboard' | 'documents' | 'chat' | 'system' | 'profile' | 'team'
+type Page = 'dashboard' | 'documents' | 'chat' | 'system' | 'profile' | 'team' | 'evaluation'
 type Theme = 'light' | 'dark'
 type MessageStatus = 'loading' | 'answered' | 'failed'
 
@@ -211,6 +213,8 @@ function Workspace({
           ? 'Ask your corpus'
           : page === 'system'
             ? 'System & settings'
+            : page === 'evaluation'
+              ? 'RAG evaluation'
             : page === 'team'
               ? 'Team & access'
               : 'Your profile'
@@ -469,6 +473,7 @@ function Workspace({
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'documents', label: 'Documents', icon: FileText },
     { id: 'chat', label: 'Ask your corpus', icon: MessageSquareText },
+    { id: 'evaluation', label: 'Evaluation', icon: FlaskConical },
     { id: 'system', label: 'System & settings', icon: Settings2 },
     { id: 'team', label: 'Team & access', icon: UserRound },
   ]
@@ -497,7 +502,8 @@ function Workspace({
           {navItems
             .filter(({ id }) =>
               (id !== 'system' || user.role === 'ADMIN') &&
-              (id !== 'team' || user.role === 'ADMIN'),
+              (id !== 'team' || user.role === 'ADMIN') &&
+              (id !== 'evaluation' || user.role === 'ADMIN'),
             )
             .map(({ id, label, icon: Icon }) => (
             <button
@@ -756,6 +762,8 @@ function Workspace({
               {reindexError && <div className="notice notice--error" role="alert">{reindexError}</div>}
             </section>
           )}
+
+          {page === 'evaluation' && user.role === 'ADMIN' && <EvaluationPage />}
 
           {page === 'profile' && (
             <section className="page-section">

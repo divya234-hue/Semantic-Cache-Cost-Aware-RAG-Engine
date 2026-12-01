@@ -45,6 +45,13 @@ FastAPI backend
   ├── Deterministic economy/standard/premium model router and bounded fallback
   ├── Local extractive answerer / optional OpenAI, Groq, Gemini, Ollama adapters
   └── SQLite bounded request metrics
+
+Evaluation requests use a separate path and persistence store:
+
+```text
+Admin → validated local dataset → temporary Qdrant corpus/cache → measured metrics
+                                      └── isolated SQLite evaluation history
+```
 ```
 
 ## Tech stack
@@ -148,6 +155,13 @@ API documentation is available at http://127.0.0.1:8000/docs while the backend i
 | GET | `/api/v1/cache/stats` | Cache statistics |
 | POST | `/api/v1/cache/invalidate` | Clear tenant cache |
 | GET | `/api/v1/routing/status` | ADMIN: configured tier/provider readiness, no credentials |
+| GET | `/api/v1/evaluation/health` | ADMIN: evaluator availability and safe limits |
+| GET | `/api/v1/evaluation/datasets` | ADMIN: list validated local benchmark datasets |
+| POST | `/api/v1/evaluation/run` | ADMIN: run an isolated dataset evaluation |
+| GET | `/api/v1/evaluation/results` | ADMIN: tenant-scoped evaluation history |
+| GET | `/api/v1/evaluation/results/{run_id}` | ADMIN: one tenant-owned result |
+| GET | `/api/v1/evaluation/metrics` | ADMIN: aggregate run/case counts |
+| GET | `/api/v1/evaluation/compare?left_run_id=…&right_run_id=…` | ADMIN: compare runs and configuration warnings |
 
 Unsafe cookie-authenticated requests require the CSRF token in `X-CSRF-Token`; the frontend client manages this.
 
@@ -227,6 +241,99 @@ SQLite transactions and are scoped by tenant and UTC date. The daily budget is
 an estimate, not a billing ledger. Provider timeout and retry count are shared
 settings (`PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_RETRY_COUNT`).
 
+### Evaluation framework
+
+The admin-only evaluation dashboard and API run only datasets configured in
+`EVALUATION_DATASET_DIR`. The runner creates a temporary local Qdrant index and
+cache seeded only from dataset documents; it does not read tenant documents,
+use the live cache, or write evaluation results to the regular request-metrics
+database. Run history is persisted separately in
+`EVALUATION_DATABASE_URL`, scoped by tenant, and bounded by
+`EVALUATION_RETENTION_RUNS`. Only one API evaluation runs at a time per API
+process.
+
+The included `evaluation/datasets/synthetic-rag-v1.json` is a synthetic,
+20-question starter dataset. Dataset files are validated for size, case
+count, identifier, duplicate IDs, and document references. A dataset contains
+documents and cases with optional expected answers/keywords and relevant
+document or chunk IDs. JSON and JSONL formats are accepted. For example:
+
+```powershell
+python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5
+```
+
+The offline CLI is restricted to datasets explicitly marked synthetic and
+uses a deterministic local hash embedder plus the local extractive answerer;
+it requires no model download, API key, or network access. It writes one JSON
+and one Markdown report per execution to `data/evaluation-reports` by default.
+The API runner uses the configured embedding model. External provider calls
+remain disabled by default; enabling `EVALUATION_ALLOW_PROVIDER_CALLS` requires
+an explicit `EVALUATION_MAX_ESTIMATED_COST_USD` cap for each run. Calls may
+still fail due to provider availability, rate limits, or configured routing
+budgets.
+
+Metrics are calculated from each executed run, not preset: precision/recall,
+Hit@K, MRR, and nDCG use dataset relevance labels; unlabelled cases are
+excluded rather than scored as zero. Answer keyword coverage, normalized
+exact match, token Jaccard, and source-token coverage are explicitly
+**heuristics** and are not proof of answer relevance, factuality, faithfulness,
+or groundedness. Citation precision measures whether generated citation IDs
+are present in retrieved IDs; it does not validate citation semantics.
+Latency is measured wall-clock stage timing; an absent stage is marked
+unavailable/not used, not reported as zero. Actual provider usage is included
+only when returned by the provider, cost remains unknown when usage or pricing
+is missing, and actual billing is always reported as unknown because provider
+invoices are not available. Cache savings are estimated only from recorded
+generation-cost metadata and are not actual measured savings.
+
+API operations:
+
+- `POST /api/v1/evaluation/run` JSON body:
+  `{"dataset_id":"synthetic-rag-v1","k_values":[1,3,5],"compare_cache":true}`.
+- `GET /api/v1/evaluation/results?limit=50` lists the authenticated tenant's
+  recent runs; `GET /api/v1/evaluation/results/{run_id}` returns one owned run.
+- `GET /api/v1/evaluation/compare?left_run_id=…&right_run_id=…` compares two
+  tenant-owned runs and flags differing datasets, versions, or configurations.
+- `GET /api/v1/evaluation/health`, `/datasets`, and `/metrics` provide
+  readiness, available datasets, and aggregate run counts.
+
+Results retain metric values and case IDs/citation identifiers, not raw query
+or document content. Compare-cache runs execute an initial query, a cache
+replay, and a cache-bypass request; provider calls therefore can cost up to
+three generations per case and are subject to the run-level estimated-cost
+cap. CLI-generated reports should be treated as reproducible experiment
+artifacts for that exact dataset/configuration, not as general model-quality
+claims.
+
+#### Verified starter benchmark result
+
+The included synthetic dataset was executed in this checkout with the offline
+CLI (run `5581ea4e-a25b-4870-88db-e87e7659fef1`): 20/20 cases completed. This
+is a reproducibility check against a four-document synthetic corpus, using
+the deterministic demo hash embedder and local extractive answerer; provider
+calls were disabled. It is not a representative production/model-quality
+benchmark.
+
+| Metric | Measured result |
+|---|---:|
+| Precision@1 / Recall@1 / Hit@1 / MRR@1 | 1.000 / 1.000 / 1.000 / 1.000 |
+| Precision@3 / Recall@3 / Hit@3 / MRR@3 | 0.333 / 1.000 / 1.000 / 1.000 |
+| Precision@5 / Recall@5 / Hit@5 / MRR@5 | 0.200 / 1.000 / 1.000 / 1.000 |
+| Citation precision | 1.000 (20 labeled cases) |
+| Heuristic keyword coverage | 1.000 (20 labeled cases) |
+| Exact answer match | 0.150 (20 labeled cases) |
+| Heuristic token Jaccard similarity | 0.495 (20 labeled cases) |
+| Heuristic source-token coverage | 1.000 (20 labeled cases) |
+| Mean total request latency / P95 | 10.745 ms / 12.248 ms |
+| Exact cache replays / answer generations avoided | 20 / 20 |
+| Estimated cost / actual cost / estimated cache savings | Unknown / Unknown / Unknown |
+
+Costs and savings are unknown because this offline run had no provider-reported
+token usage or configured price; no money-saving claim is made. The JSON and
+Markdown outputs are the executed report:
+[JSON](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.json) ·
+[Markdown](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.md).
+
 ## Roles & permissions
 
 | Capability | ADMIN | EDITOR | VIEWER |
@@ -238,6 +345,7 @@ settings (`PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_RETRY_COUNT`).
 | Upload documents | ✓ | ✓ | — |
 | Edit/delete owned or edit-granted docs | ✓ | ✓ | — |
 | Query permitted documents | ✓ | ✓ | ✓ |
+| Run/view evaluations and evaluation history | ✓ | — | — |
 | View tenant settings | ✓ | — | — |
 
 Document permissions are tenant-scoped. Retrieval and semantic-cache access are constrained by the user's allowed document scope.
@@ -275,6 +383,10 @@ Use `.env.example` as the reference. Common settings:
 | `MAX_DOCUMENT_BYTES` | Upload size limit |
 | `RATE_LIMIT_REQUESTS_PER_MINUTE` | Per-process rate limit |
 | `DATABASE_URL`, `MAX_METRIC_RECORDS` | SQLite metrics/auth database and record cap |
+| `EVALUATION_DATABASE_URL` | Separate persistent SQLite evaluation history |
+| `EVALUATION_DATASET_DIR`, `EVALUATION_MAX_DATASET_BYTES`, `EVALUATION_MAX_CASES` | Local benchmark registry and input limits |
+| `EVALUATION_RETENTION_RUNS` | Per-tenant cap on retained evaluation runs |
+| `EVALUATION_ALLOW_PROVIDER_CALLS`, `EVALUATION_MAX_ESTIMATED_COST_USD` | Explicit opt-in and hard estimated spend cap for evaluation provider calls |
 
 See comments in `.env.example` for the full set of options and constraints.
 
@@ -295,6 +407,7 @@ Backend (from root):
 python -m pytest
 ruff check backend tests
 python -m compileall -q backend tests
+python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5
 ```
 
 Frontend (from `frontend`):

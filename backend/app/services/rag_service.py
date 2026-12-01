@@ -3,6 +3,7 @@ import inspect
 import logging
 import math
 import threading
+import time
 import uuid
 import weakref
 from collections.abc import Iterator, Sequence
@@ -186,10 +187,12 @@ class RagService:
         bypass_cache: bool = False,
         task_type: str = "rag",
         request_id: str | None = None,
+        include_evaluation_trace: bool = False,
     ) -> dict[str, object]:
         request_id = request_id or uuid.uuid4().hex
         with self.tenant_corpus_lock(tenant_id):
-            return self._ask_locked(
+            stage_timings: dict[str, float] = {}
+            result = self._ask_locked(
                 query,
                 top_k,
                 tenant_id,
@@ -198,7 +201,19 @@ class RagService:
                 bypass_cache,
                 task_type,
                 request_id,
+                stage_timings,
+                include_evaluation_trace,
             )
+            if include_evaluation_trace:
+                stage_timings["total_ms"] = (
+                    time.perf_counter() - stage_timings.pop("_started")
+                ) * 1000
+                trace = result.get("_evaluation_trace")
+                if not isinstance(trace, dict):
+                    trace = {"retrieved_chunks": []}
+                trace["stage_timings_ms"] = dict(stage_timings)
+                result["_evaluation_trace"] = trace
+            return result
 
     def _ask_locked(
         self,
@@ -210,7 +225,11 @@ class RagService:
         bypass_cache: bool,
         task_type: str,
         request_id: str,
+        stage_timings: dict[str, float],
+        include_evaluation_trace: bool,
     ) -> dict[str, object]:
+        stage_timings["_started"] = time.perf_counter()
+        cache_lookup_started = time.perf_counter()
         corpus_invalidated = tenant_id in self._invalidated_tenants
         if corpus_invalidated:
             result = {
@@ -230,6 +249,7 @@ class RagService:
                 "input_tokens": 0,
                 "output_tokens": 0,
             }
+            stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
             self._log_cache_decision("invalidated", "corpus_changed", tenant_id)
             return result
         current_version = getattr(
@@ -288,9 +308,14 @@ class RagService:
                         response, _score = exact_cached
                         result = self._cached_result(response, "exact_hit", tenant_id, None)
                         result["request_id"] = request_id
+                        stage_timings["cache_lookup_ms"] = (
+                            time.perf_counter() - cache_lookup_started
+                        ) * 1000
                         return result
 
+        embedding_started = time.perf_counter()
         query_vector = self.embedder.embed_query(query)
+        stage_timings["query_embedding_ms"] = (time.perf_counter() - embedding_started) * 1000
         if (
             not bypass_cache
             and self.semantic_cache_enabled
@@ -323,10 +348,14 @@ class RagService:
                     response, similarity = cached
                     result = self._cached_result(response, "semantic_hit", tenant_id, similarity)
                     result["request_id"] = request_id
+                    stage_timings["cache_lookup_ms"] = (
+                        time.perf_counter() - cache_lookup_started
+                    ) * 1000
                     return result
         elif not bypass_cache and not self.semantic_cache_enabled:
             cache_reason = "cache_disabled"
 
+        stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
         self._log_cache_decision(cache_status, cache_reason, tenant_id)
 
         candidate_limit = top_k * self.retrieval_candidate_multiplier
@@ -343,11 +372,13 @@ class RagService:
             )
         if dense_supports_document_scope:
             search_kwargs["allowed_document_ids"] = allowed_document_ids
+        dense_started = time.perf_counter()
         dense_results = self.vector_store.search(
             query_vector,
             candidate_limit,
             **search_kwargs,
         )
+        stage_timings["dense_retrieval_ms"] = (time.perf_counter() - dense_started) * 1000
         keyword_search = getattr(self.vector_store, "search_keyword", None)
         if (
             keyword_search is not None
@@ -365,19 +396,26 @@ class RagService:
             keyword_search, "allowed_document_ids"
         ):
             keyword_kwargs["allowed_document_ids"] = allowed_document_ids
+        keyword_started = time.perf_counter()
         keyword_results = (
             keyword_search(query, candidate_limit, **keyword_kwargs)
             if keyword_search is not None
             else []
         )
+        if keyword_search is not None:
+            stage_timings["bm25_retrieval_ms"] = (time.perf_counter() - keyword_started) * 1000
+        fusion_started = time.perf_counter()
         retrieved = reciprocal_rank_fusion(
             dense_results,
             keyword_results,
             limit=candidate_limit,
             rank_constant=self.rrf_rank_constant,
         )
+        stage_timings["fusion_ms"] = (time.perf_counter() - fusion_started) * 1000
         if self.reranker is not None:
+            rerank_started = time.perf_counter()
             retrieved = self.reranker.rerank(query, retrieved)
+            stage_timings["reranking_ms"] = (time.perf_counter() - rerank_started) * 1000
         eligible = [
             chunk
             for chunk in retrieved
@@ -403,7 +441,17 @@ class RagService:
             }.items()
             if self._accepts_keyword(generation, key)
         }
+        generation_started = time.perf_counter()
         answer_result = generation(query, eligible, **generation_kwargs) if eligible else None
+        generation_elapsed_ms = (time.perf_counter() - generation_started) * 1000
+        if eligible:
+            stage_timings["answer_generation_ms"] = (
+                answer_result.latency_ms
+                if answer_result is not None and answer_result.latency_ms is not None
+                else generation_elapsed_ms
+            )
+            if answer_result is not None and answer_result.routing_latency_ms is not None:
+                stage_timings["model_routing_ms"] = answer_result.routing_latency_ms
         if answer_result is None:
             result = {
                 "status": "insufficient_evidence",
@@ -503,6 +551,19 @@ class RagService:
                 "cost_usd": answer_result.cost_usd,
                 "input_tokens": answer_result.input_tokens,
                 "output_tokens": answer_result.output_tokens,
+            }
+        if include_evaluation_trace:
+            result["_evaluation_trace"] = {
+                "retrieved_chunks": [
+                    {
+                        "document_id": item.chunk.document_id,
+                        "chunk_id": item.chunk.chunk_id,
+                        "text": item.chunk.text,
+                        "score": item.score,
+                    }
+                    for item in eligible
+                ],
+                "stage_timings_ms": dict(stage_timings),
             }
         return self._cache_result(
             result,

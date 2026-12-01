@@ -146,6 +146,7 @@ class ModelRouter:
         tenant_id: str = "tenant-default",
         request_id: str = "untracked",
     ) -> AnswerResult | None:
+        routing_started = time.perf_counter()
         decision = self.select_route(
             query,
             retrieved_chunks,
@@ -161,6 +162,7 @@ class ModelRouter:
             decision,
             decision.reason,
         )
+        routing_latency_ms = (time.perf_counter() - routing_started) * 1000
         candidates = self._fallback_candidates(decision)
         last_error: ProviderError | None = None
         fallbacks_used = 0
@@ -267,6 +269,7 @@ class ModelRouter:
                 final_tier=final_tier,
                 fallback_applied=fallback_applied,
                 latency_ms=latency_ms,
+                routing_latency_ms=routing_latency_ms,
                 estimated_cost_usd=estimated_cost,
                 cost_status="estimated" if estimated_cost is not None else "unknown",
                 cost_estimation_source=(

@@ -18,6 +18,7 @@ from backend.app.repositories.qdrant_vector_store import QdrantVectorStore
 from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader
 from backend.app.services.embeddings import SentenceTransformerEmbedder
+from backend.app.services.evaluation_store import EvaluationStore
 from backend.app.services.metrics_store import MetricsStore
 from backend.app.services.model_router import ModelRouter
 from backend.app.services.rag_service import RagService
@@ -167,38 +168,51 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = app_settings
-        metrics_store = MetricsStore(
-            app_settings.metrics_db_path,
-            app_settings.MAX_METRIC_RECORDS,
-        )
-        app.state.metrics_store = metrics_store
-        engine = create_database_engine(app_settings.DATABASE_URL)
-        app.state.db_engine = engine
-        app.state.db_session_factory = create_session_factory(engine)
-        if app_settings.APP_ENV == "testing":
-            Base.metadata.create_all(engine)
-        else:
-            required_auth_tables = {
-                "auth_tenants",
-                "auth_users",
-                "auth_sessions",
-                "auth_documents",
-                "auth_document_permissions",
-                "auth_audit_events",
-            }
-            missing_tables = required_auth_tables - set(inspect(engine).get_table_names())
-            if missing_tables:
-                raise RuntimeError(
-                    "Authentication database tables are missing; run `alembic upgrade head`."
-                )
-        app.state.rate_limiter = TenantRateLimiter(app_settings.RATE_LIMIT_REQUESTS_PER_MINUTE)
-        app.state.auth_rate_limiter = TenantRateLimiter(10)
         try:
+            metrics_store = MetricsStore(
+                app_settings.metrics_db_path,
+                app_settings.MAX_METRIC_RECORDS,
+            )
+            app.state.metrics_store = metrics_store
+            evaluation_store = EvaluationStore(
+                app_settings.evaluation_db_path,
+                app_settings.EVALUATION_RETENTION_RUNS,
+            )
+            app.state.evaluation_store = evaluation_store
+            app.state.evaluation_semaphore = threading.BoundedSemaphore(1)
+            engine = create_database_engine(app_settings.DATABASE_URL)
+            app.state.db_engine = engine
+            app.state.db_session_factory = create_session_factory(engine)
+            if app_settings.APP_ENV == "testing":
+                Base.metadata.create_all(engine)
+            else:
+                required_auth_tables = {
+                    "auth_tenants",
+                    "auth_users",
+                    "auth_sessions",
+                    "auth_documents",
+                    "auth_document_permissions",
+                    "auth_audit_events",
+                }
+                missing_tables = required_auth_tables - set(inspect(engine).get_table_names())
+                if missing_tables:
+                    raise RuntimeError(
+                        "Authentication database tables are missing; run `alembic upgrade head`."
+                    )
+            app.state.rate_limiter = TenantRateLimiter(app_settings.RATE_LIMIT_REQUESTS_PER_MINUTE)
+            app.state.auth_rate_limiter = TenantRateLimiter(10)
             app.state.rag_service = service or build_rag_service(app_settings, metrics_store)
             yield
         finally:
-            metrics_store.close()
-            engine.dispose()
+            evaluation_store = getattr(app.state, "evaluation_store", None)
+            if evaluation_store is not None:
+                evaluation_store.close()
+            metrics_store = getattr(app.state, "metrics_store", None)
+            if metrics_store is not None:
+                metrics_store.close()
+            engine = getattr(app.state, "db_engine", None)
+            if engine is not None:
+                engine.dispose()
             rag_service = getattr(app.state, "rag_service", None)
             vector_store = getattr(rag_service, "vector_store", None)
             client = getattr(vector_store, "client", None)

@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import io
 import logging
 import os
@@ -7,7 +8,7 @@ from pathlib import Path, PureWindowsPath
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from qdrant_client.http.exceptions import (
@@ -30,6 +31,11 @@ from backend.app.schemas.api import (
     DocumentInfo,
     DocumentListResponse,
     DocumentUploadResponse,
+    EvaluationDatasetsResponse,
+    EvaluationHealthResponse,
+    EvaluationMetricsResponse,
+    EvaluationRunRequest,
+    EvaluationRunsResponse,
     HealthResponse,
     IngestResponse,
     MetricsSummaryResponse,
@@ -53,6 +59,8 @@ from backend.app.services.document_permissions import (
     record_document_owner,
     replace_document_permissions,
 )
+from backend.app.services.evaluation import DatasetRegistry, EvaluationRunner
+from backend.app.services.evaluation_store import EvaluationStore
 from backend.app.services.metrics_store import MetricsStore
 from backend.app.services.rag_service import RagService
 
@@ -614,6 +622,187 @@ def get_routing_status(
             fallback_configured=False,
         )
     return RoutingStatusResponse.model_validate(status())
+
+
+def _evaluation_registry(settings: Settings) -> DatasetRegistry:
+    return DatasetRegistry(
+        settings.EVALUATION_DATASET_DIR,
+        settings.EVALUATION_MAX_DATASET_BYTES,
+        settings.EVALUATION_MAX_CASES,
+    )
+
+
+def _evaluation_store(request: Request) -> EvaluationStore:
+    store = getattr(request.app.state, "evaluation_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail="Evaluation storage is not ready.")
+    return store
+
+
+@router.get(
+    "/api/v1/evaluation/health",
+    response_model=EvaluationHealthResponse,
+)
+def evaluation_health(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+) -> EvaluationHealthResponse:
+    _require_role(tenant, UserRole.ADMIN)
+    try:
+        dataset_count = len(_evaluation_registry(settings).list())
+    except (ValueError, OSError):
+        dataset_count = 0
+    ready = dataset_count > 0 and getattr(request.app.state, "evaluation_store", None) is not None
+    return EvaluationHealthResponse(
+        status="ready" if ready else "unavailable",
+        dataset_count=dataset_count,
+        provider_calls_enabled=settings.EVALUATION_ALLOW_PROVIDER_CALLS,
+        maximum_cases_per_run=settings.EVALUATION_MAX_CASES,
+    )
+
+
+@router.get(
+    "/api/v1/evaluation/datasets",
+    response_model=EvaluationDatasetsResponse,
+)
+def evaluation_datasets(
+    settings: Annotated[Settings, Depends(get_settings)],
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+) -> EvaluationDatasetsResponse:
+    _require_role(tenant, UserRole.ADMIN)
+    try:
+        return EvaluationDatasetsResponse(datasets=_evaluation_registry(settings).list())
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Evaluation datasets are unavailable.") from exc
+
+
+@router.post("/api/v1/evaluation/run")
+def run_evaluation(
+    payload: EvaluationRunRequest,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[RagService, Depends(get_rag_service)],
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    store: Annotated[EvaluationStore, Depends(_evaluation_store)],
+) -> dict[str, object]:
+    _require_role(tenant, UserRole.ADMIN)
+    semaphore = getattr(request.app.state, "evaluation_semaphore", None)
+    if semaphore is None or not semaphore.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail="Another evaluation is running; retry after it completes.",
+        )
+    try:
+        try:
+            dataset = _evaluation_registry(settings).load(payload.dataset_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=404, detail="Evaluation dataset was not found."
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        runner = EvaluationRunner(
+            settings,
+            store,
+            embedder=service.embedder,
+            allow_provider_calls=settings.EVALUATION_ALLOW_PROVIDER_CALLS,
+        )
+        try:
+            return runner.run(
+                dataset,
+                tenant.tenant_id,
+                k_values=payload.k_values,
+                compare_cache=payload.compare_cache,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.error(
+                "Evaluation request failed run for tenant fingerprint=%s error=%s",
+                hashlib.sha256(tenant.tenant_id.encode("utf-8")).hexdigest()[:12],
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="Evaluation failed; consult the run history for a safe error code.",
+            ) from exc
+    finally:
+        semaphore.release()
+
+
+@router.get(
+    "/api/v1/evaluation/results",
+    response_model=EvaluationRunsResponse,
+)
+def evaluation_results(
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    store: Annotated[EvaluationStore, Depends(_evaluation_store)],
+    limit: int = Query(default=50, ge=1, le=100),
+) -> EvaluationRunsResponse:
+    _require_role(tenant, UserRole.ADMIN)
+    return EvaluationRunsResponse(runs=store.list_runs(tenant.tenant_id, limit))
+
+
+@router.get("/api/v1/evaluation/results/{run_id}")
+def evaluation_result_detail(
+    run_id: str,
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    store: Annotated[EvaluationStore, Depends(_evaluation_store)],
+) -> dict[str, object]:
+    _require_role(tenant, UserRole.ADMIN)
+    result = store.get_run(run_id, tenant.tenant_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Evaluation run was not found.")
+    return result
+
+
+@router.get(
+    "/api/v1/evaluation/metrics",
+    response_model=EvaluationMetricsResponse,
+)
+def evaluation_metrics(
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    store: Annotated[EvaluationStore, Depends(_evaluation_store)],
+) -> EvaluationMetricsResponse:
+    _require_role(tenant, UserRole.ADMIN)
+    return EvaluationMetricsResponse.model_validate(store.aggregate(tenant.tenant_id))
+
+
+@router.get("/api/v1/evaluation/compare")
+def compare_evaluations(
+    left_run_id: str,
+    right_run_id: str,
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    store: Annotated[EvaluationStore, Depends(_evaluation_store)],
+) -> dict[str, object]:
+    _require_role(tenant, UserRole.ADMIN)
+    left = store.get_run(left_run_id, tenant.tenant_id)
+    right = store.get_run(right_run_id, tenant.tenant_id)
+    if left is None or right is None:
+        raise HTTPException(status_code=404, detail="Evaluation run was not found.")
+    warnings = []
+    for key, warning in (
+        ("dataset_id", "Runs use different datasets."),
+        ("dataset_version", "Runs use different dataset versions."),
+        ("configuration", "Runs use different model or evaluation configurations."),
+    ):
+        if left.get(key) != right.get(key):
+            warnings.append(warning)
+    return {
+        "left_run_id": left_run_id,
+        "right_run_id": right_run_id,
+        "comparable": not warnings,
+        "warnings": warnings,
+        "left": {
+            key: left.get(key)
+            for key in ("retrieval", "answer_quality", "latency", "cost", "cache", "routing")
+        },
+        "right": {
+            key: right.get(key)
+            for key in ("retrieval", "answer_quality", "latency", "cost", "cache", "routing")
+        },
+    }
 
 
 @router.get(

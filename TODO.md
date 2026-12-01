@@ -11,7 +11,7 @@ focused tests pass.
   local cross-encoder reranking.
 - [x] Phase 3 — Exact-match cache, bypass, and freshness/permission validation.
 - [x] Phase 4 — Deterministic cost-aware routing, provider fallback, and explicitly estimated-vs-actual cost reporting.
-- [ ] Phase 5 — Persistent observability and reproducible evaluation with a real
+- [x] Phase 5 — Persistent observability and reproducible evaluation with a
   20-case starter dataset and JSON/Markdown reports.
 - [ ] Phase 6 — Asynchronous ingestion, progress, retry, duplicate detection,
   versioning, and vector cleanup.
@@ -41,11 +41,13 @@ focused tests pass.
   provider/model prices produce estimates, not actual billing. Per-request and
   daily budgets use approximate preflight token estimates. Configure reliable
   current model prices before enabling budget limits.
-- Observability: persist request IDs, stage timings, retrieval confidence,
-  errors, provider/model, and estimated-cost metrics; add date filters and
-  dashboard charts backed by those events.
-- Evaluation: implement deterministic retrieval/answer metrics and a CLI; do
-  not report scores until the dataset has actually been run.
+- Observability: evaluation stage timings and optional routing events are
+  persisted separately. Add date-filtered time-series charts for interactive
+  request metrics; the existing dashboard still shows summary metrics.
+- Evaluation: the starter benchmark is synthetic and uses lexical heuristics.
+  Add independently authored, representative datasets before using results to
+  compare production models; these scores do not establish factuality or
+  faithfulness.
 - Ingestion: move parsing/embedding/indexing out of the request path; expose
   queued/processing/completed/failed status, progress, retry, and cleanup.
 - Frontend: add source previews, feedback, streaming if supported by the API,
@@ -83,7 +85,8 @@ focused tests pass.
   structural check without claiming evaluation results.
 - Frontend tests/build could not start because frontend dependencies are not
   installed in this checkout.
-- No evaluation scores or cost savings have been measured by this work.
+- No evaluation scores or cost savings were measured at baseline; verified
+  synthetic-run results are documented in the Phase 5 section below.
 
 ## Phase 2 validation
 
@@ -148,3 +151,43 @@ focused tests pass.
   - Frontend `npm test` — 5 passed; `npm run build` — passed.
   - Frontend `npm run lint` — exited successfully with one
     `react(set-state-in-effect)` warning at `frontend/src/App.tsx:180`.
+
+## Phase 5 implementation and validation
+
+- Added validated JSON/JSONL dataset loading with size, case-count,
+  identifier, duplicate-ID, and document-reference checks. The starter dataset
+  contains 20 synthetic cases and four synthetic documents.
+- Evaluation runs build a temporary Qdrant index/cache seeded only from the
+  selected dataset. They do not read tenant documents or write to the live
+  request-metrics database/cache. Persistent run history and optional routing
+  events use a separate tenant-scoped SQLite store with bounded per-tenant
+  retention. The API is ADMIN-only and limits concurrency per process.
+- Added retrieval precision/recall, Hit@K, MRR, and nDCG using relevance
+  labels; answer lexical heuristics and citation-ID precision; measured
+  per-stage latency summaries; cache replay/bypass comparisons; routing,
+  token/cost summaries; and configuration-aware run comparison.
+- Missing labels, provider usage, pricing, actual billing, and unavailable
+  stages remain `null`/unknown rather than receiving fabricated values.
+  Answer metrics are lexical indicators, not proof of answer relevancy,
+  factuality, faithfulness, or groundedness.
+- Added an offline CLI using a deterministic hash embedder and local
+  extractive answerer for datasets marked synthetic. Provider calls are
+  disabled by default; enabling them requires an explicit per-run estimated
+  cost cap. JSON and Markdown reports are generated per execution.
+- Verified synthetic run `5581ea4e-a25b-4870-88db-e87e7659fef1`: 20/20 cases
+  completed. Recall@1/3/5 was 1.0; precision@1/3/5 was 1.0/0.333/0.2; MRR@5
+  was 1.0; mean total request latency/P95 was 10.745/12.248 ms. This offline
+  run had no provider pricing or token usage, so cost and savings are unknown.
+  See the JSON and Markdown report links in README.
+- Validation:
+  - `python -m pytest -q` — 63 passed, 2 upstream deprecation warnings.
+  - `python -m ruff check backend tests` — passed.
+  - Changed-file Ruff formatting check — passed.
+  - Full Ruff format check reports three untouched baseline files:
+    `backend/app/__init__.py`, `backend/app/core/__init__.py`, and
+    `backend/app/services/document_loader.py`.
+  - `python -m compileall -q backend tests` — passed.
+  - `git diff --check` — passed.
+  - Frontend `npm test` — 6 passed; `npm run build` — passed.
+  - Frontend `npm run lint` — exited successfully with the existing
+    `react(set-state-in-effect)` warning at `frontend/src/App.tsx:182`.

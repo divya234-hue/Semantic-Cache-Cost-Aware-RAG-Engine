@@ -94,6 +94,16 @@ class Settings(BaseSettings):
         default="sqlite:///./data/metrics.db",
         description="Database connection string for request logs and performance metrics",
     )
+    EVALUATION_DATABASE_URL: str = Field(
+        default="sqlite:///./data/evaluations.db",
+        description="Separate SQLite database for evaluation runs and isolated budgets",
+    )
+    EVALUATION_DATASET_DIR: Path = Field(default=Path("evaluation/datasets"))
+    EVALUATION_MAX_DATASET_BYTES: int = Field(default=1_048_576, ge=1024, le=10_485_760)
+    EVALUATION_MAX_CASES: int = Field(default=50, ge=1, le=100)
+    EVALUATION_RETENTION_RUNS: int = Field(default=200, ge=10, le=10000)
+    EVALUATION_ALLOW_PROVIDER_CALLS: bool = Field(default=False)
+    EVALUATION_MAX_ESTIMATED_COST_USD: float | None = Field(default=None, gt=0)
     LOG_SENSITIVE_QUERIES: bool = Field(
         default=False,
         description="Deprecated compatibility setting; query text is never written to metrics",
@@ -243,6 +253,13 @@ class Settings(BaseSettings):
         path = self.DATABASE_URL[len(prefix) :]
         return Path(path)
 
+    @property
+    def evaluation_db_path(self) -> Path:
+        prefix = "sqlite:///"
+        if not self.EVALUATION_DATABASE_URL.startswith(prefix):
+            raise ValueError("Only SQLite EVALUATION_DATABASE_URL values are supported.")
+        return Path(self.EVALUATION_DATABASE_URL[len(prefix) :])
+
     def tenant_documents_dir(self, tenant_id: str) -> Path:
         if not self.REQUIRE_TENANT_AUTH and tenant_id == self.DEFAULT_TENANT_ID:
             return self.documents_dir
@@ -321,6 +338,13 @@ class Settings(BaseSettings):
     def validate_metrics_database_url(cls, value: str) -> str:
         if not value.startswith("sqlite:///") or value.endswith(":memory:"):
             raise ValueError("DATABASE_URL must point to a file-backed SQLite database.")
+        return value
+
+    @field_validator("EVALUATION_DATABASE_URL")
+    @classmethod
+    def validate_evaluation_database_url(cls, value: str) -> str:
+        if not value.startswith("sqlite:///") or value.endswith(":memory:"):
+            raise ValueError("EVALUATION_DATABASE_URL must point to a file-backed SQLite database.")
         return value
 
     @field_validator("AUTH_ISSUER", "AUTH_AUDIENCE")
@@ -425,6 +449,10 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "AUTH_SECRET_KEY must contain at least 32 characters when authentication is enabled."
+            )
+        if self.EVALUATION_ALLOW_PROVIDER_CALLS and self.EVALUATION_MAX_ESTIMATED_COST_USD is None:
+            raise ValueError(
+                "EVALUATION_MAX_ESTIMATED_COST_USD is required when provider calls are enabled."
             )
         if any(origin == "*" for origin in self.CORS_ALLOWED_ORIGINS):
             raise ValueError("CORS_ALLOWED_ORIGINS cannot contain a wildcard origin.")

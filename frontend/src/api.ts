@@ -169,6 +169,70 @@ export interface RoutingStatus {
   fallback_configured: boolean
 }
 
+export interface EvaluationDataset {
+  dataset_id: string
+  version: string
+  name: string
+  synthetic: boolean
+  case_count: number
+  document_count: number
+}
+
+export interface EvaluationHealth {
+  status: 'ready' | 'unavailable'
+  dataset_count: number
+  provider_calls_enabled: boolean
+  maximum_cases_per_run: number
+}
+
+export interface EvaluationRunSummary {
+  run_id: string
+  dataset_id: string
+  dataset_version: string
+  status: string
+  created_at: string
+  completed_at?: string | null
+  error_code?: string | null
+  case_count?: number | null
+  retrieval?: Record<string, Record<string, number | null>>
+  answer_quality?: Record<string, number | null>
+  latency?: Record<string, { count: number; mean_ms: number | null; p95_ms: number | null }>
+  cost?: { estimated_total_usd: number | null; actual_cost_usd: number | null; status: string }
+}
+
+export interface EvaluationRunDetail extends EvaluationRunSummary {
+  run_id: string
+  success_count: number
+  failure_count: number
+  dataset_synthetic?: boolean
+  configuration?: Record<string, unknown>
+  stage_availability?: Record<string, string>
+  throughput_requests_per_second?: number | null
+  cache?: {
+    decisions?: Record<string, number>
+    generation_calls_avoided?: number
+    embedding_calls_avoided?: number
+    estimated_savings_usd?: number | null
+    mean_latency_delta_ms?: number | null
+  }
+  routing?: {
+    tiers?: Record<string, Record<string, unknown>>
+    provider_calls_enabled?: boolean
+    budget_blocked_count?: number
+  }
+  case_results?: Array<Record<string, unknown>>
+}
+
+export interface EvaluationMetrics {
+  run_count: number
+  completed_count: number
+  failed_count: number
+  dataset_count: number
+  datasets: string[]
+  successful_cases: number
+  failed_cases: number
+}
+
 export interface HealthResponse {
   status: 'ok' | 'ready'
 }
@@ -344,6 +408,40 @@ export const ragApi = {
   },
   async getRoutingStatus(): Promise<RoutingStatus> {
     return (await client.get<RoutingStatus>('/api/v1/routing/status')).data
+  },
+  async getEvaluationHealth(): Promise<EvaluationHealth> {
+    return (await client.get<EvaluationHealth>('/api/v1/evaluation/health')).data
+  },
+  async getEvaluationDatasets(): Promise<EvaluationDataset[]> {
+    return (
+      await client.get<{ datasets: EvaluationDataset[] }>('/api/v1/evaluation/datasets')
+    ).data.datasets
+  },
+  async getEvaluationRuns(limit = 50): Promise<EvaluationRunSummary[]> {
+    return (
+      await client.get<{ runs: EvaluationRunSummary[] }>('/api/v1/evaluation/results', {
+        params: { limit },
+      })
+    ).data.runs
+  },
+  async getEvaluationRun(runId: string): Promise<EvaluationRunDetail> {
+    return (
+      await client.get<EvaluationRunDetail>(
+        `/api/v1/evaluation/results/${encodeURIComponent(runId)}`,
+      )
+    ).data
+  },
+  async getEvaluationMetrics(): Promise<EvaluationMetrics> {
+    return (await client.get<EvaluationMetrics>('/api/v1/evaluation/metrics')).data
+  },
+  async runEvaluation(payload: {
+    dataset_id: string
+    k_values: number[]
+    compare_cache: boolean
+  }): Promise<EvaluationRunDetail> {
+    return (
+      await client.post<EvaluationRunDetail>('/api/v1/evaluation/run', payload)
+    ).data
   },
 }
 

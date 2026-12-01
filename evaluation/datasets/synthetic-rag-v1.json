@@ -1,0 +1,210 @@
+{
+  "dataset_id": "synthetic-rag-v1",
+  "version": "1.0.0",
+  "name": "Synthetic RAG Engine Benchmark",
+  "synthetic": true,
+  "documents": [
+    {
+      "document_id": "synthetic-retrieval",
+      "filename": "synthetic-retrieval.txt",
+      "text": "Hybrid retrieval combines dense vector search with BM25 keyword search. Reciprocal Rank Fusion merges rankings by rank. Reranking can use a cross-encoder after fusion. Dense retrieval finds semantic matches. BM25 ranks exact token matches."
+    },
+    {
+      "document_id": "synthetic-cache",
+      "filename": "synthetic-cache.txt",
+      "text": "The semantic cache checks exact query matches before embedding. Cache entries are isolated by tenant and permission scope. Time-to-live expiration limits reuse. Document changes invalidate cached answers. Cache hits avoid an answer-provider call. Cache bypass skips lookup and writes."
+    },
+    {
+      "document_id": "synthetic-routing",
+      "filename": "synthetic-routing.txt",
+      "text": "The economy tier handles simple queries with strong context. The standard tier handles typical retrieval questions. The premium tier handles complex reasoning and low-confidence retrieval. Routing reasons explain deterministic model selection. Provider-reported tokens are recorded only when available. Model costs are estimates from configured token prices."
+    },
+    {
+      "document_id": "synthetic-security",
+      "filename": "synthetic-security.txt",
+      "text": "Tenant isolation prevents cross-tenant document retrieval. Document permissions filter retrieval and validate citations. Query text is not written to operational logs. Provider keys remain server-side environment variables. Admin authorization protects global evaluation operations."
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "retrieval-hybrid",
+      "question": "What does hybrid retrieval combine?",
+      "expected_answer": "Hybrid retrieval combines dense vector search with BM25 keyword search.",
+      "relevant_document_ids": ["synthetic-retrieval"],
+      "expected_keywords": ["dense vector search", "BM25 keyword search"],
+      "difficulty": "easy",
+      "category": "retrieval"
+    },
+    {
+      "case_id": "retrieval-rrf",
+      "question": "How does Reciprocal Rank Fusion merge search results?",
+      "expected_answer": "Reciprocal Rank Fusion merges rankings by rank.",
+      "relevant_document_ids": ["synthetic-retrieval"],
+      "expected_keywords": ["rankings", "rank"],
+      "difficulty": "easy",
+      "category": "retrieval"
+    },
+    {
+      "case_id": "retrieval-reranking",
+      "question": "What can rerank results after fusion?",
+      "expected_answer": "Reranking can use a cross-encoder after fusion.",
+      "relevant_document_ids": ["synthetic-retrieval"],
+      "expected_keywords": ["cross-encoder", "fusion"],
+      "difficulty": "easy",
+      "category": "retrieval"
+    },
+    {
+      "case_id": "retrieval-dense",
+      "question": "What kind of matches does dense retrieval find?",
+      "expected_answer": "Dense retrieval finds semantic matches.",
+      "relevant_document_ids": ["synthetic-retrieval"],
+      "expected_keywords": ["semantic matches"],
+      "difficulty": "easy",
+      "category": "retrieval"
+    },
+    {
+      "case_id": "retrieval-bm25",
+      "question": "What does BM25 rank?",
+      "expected_answer": "BM25 ranks exact token matches.",
+      "relevant_document_ids": ["synthetic-retrieval"],
+      "expected_keywords": ["exact token matches"],
+      "difficulty": "easy",
+      "category": "retrieval"
+    },
+    {
+      "case_id": "cache-exact",
+      "question": "Which cache lookup runs before embedding?",
+      "expected_answer": "The semantic cache checks exact query matches before embedding.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["exact query matches", "embedding"],
+      "difficulty": "easy",
+      "category": "cache"
+    },
+    {
+      "case_id": "cache-scope",
+      "question": "How are cache entries isolated?",
+      "expected_answer": "Cache entries are isolated by tenant and permission scope.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["tenant", "permission scope"],
+      "difficulty": "easy",
+      "category": "cache"
+    },
+    {
+      "case_id": "cache-ttl",
+      "question": "What does cache time-to-live do?",
+      "expected_answer": "Time-to-live expiration limits reuse.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["expiration", "reuse"],
+      "difficulty": "easy",
+      "category": "cache"
+    },
+    {
+      "case_id": "cache-invalidation",
+      "question": "What happens to cached answers when documents change?",
+      "expected_answer": "Document changes invalidate cached answers.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["document changes", "invalidate"],
+      "difficulty": "medium",
+      "category": "cache"
+    },
+    {
+      "case_id": "cache-savings",
+      "question": "What does a cache hit avoid?",
+      "expected_answer": "Cache hits avoid an answer-provider call.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["answer-provider call"],
+      "difficulty": "easy",
+      "category": "cache"
+    },
+    {
+      "case_id": "cache-bypass",
+      "question": "What does cache bypass skip?",
+      "expected_answer": "Cache bypass skips lookup and writes.",
+      "relevant_document_ids": ["synthetic-cache"],
+      "expected_keywords": ["lookup", "writes"],
+      "difficulty": "easy",
+      "category": "cache"
+    },
+    {
+      "case_id": "routing-economy",
+      "question": "Which tier handles simple queries with strong context?",
+      "expected_answer": "The economy tier handles simple queries with strong context.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["economy tier", "simple queries"],
+      "difficulty": "easy",
+      "category": "routing"
+    },
+    {
+      "case_id": "routing-standard",
+      "question": "Which tier handles typical retrieval questions?",
+      "expected_answer": "The standard tier handles typical retrieval questions.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["standard tier", "typical retrieval"],
+      "difficulty": "easy",
+      "category": "routing"
+    },
+    {
+      "case_id": "routing-premium",
+      "question": "When does the premium tier handle a query?",
+      "expected_answer": "The premium tier handles complex reasoning and low-confidence retrieval.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["complex reasoning", "low-confidence retrieval"],
+      "difficulty": "medium",
+      "category": "routing"
+    },
+    {
+      "case_id": "routing-reasons",
+      "question": "What do routing reasons explain?",
+      "expected_answer": "Routing reasons explain deterministic model selection.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["deterministic", "model selection"],
+      "difficulty": "easy",
+      "category": "routing"
+    },
+    {
+      "case_id": "routing-usage",
+      "question": "When are provider-reported tokens recorded?",
+      "expected_answer": "Provider-reported tokens are recorded only when available.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["provider-reported", "available"],
+      "difficulty": "medium",
+      "category": "routing"
+    },
+    {
+      "case_id": "routing-cost",
+      "question": "How are model costs estimated?",
+      "expected_answer": "Model costs are estimates from configured token prices.",
+      "relevant_document_ids": ["synthetic-routing"],
+      "expected_keywords": ["configured", "token prices"],
+      "difficulty": "medium",
+      "category": "routing"
+    },
+    {
+      "case_id": "security-tenant",
+      "question": "What does tenant isolation prevent?",
+      "expected_answer": "Tenant isolation prevents cross-tenant document retrieval.",
+      "relevant_document_ids": ["synthetic-security"],
+      "expected_keywords": ["cross-tenant", "document retrieval"],
+      "difficulty": "easy",
+      "category": "security"
+    },
+    {
+      "case_id": "security-permissions",
+      "question": "How do document permissions affect retrieval and citations?",
+      "expected_answer": "Document permissions filter retrieval and validate citations.",
+      "relevant_document_ids": ["synthetic-security"],
+      "expected_keywords": ["filter retrieval", "validate citations"],
+      "difficulty": "medium",
+      "category": "security"
+    },
+    {
+      "case_id": "security-logging",
+      "question": "Is query text written to operational logs?",
+      "expected_answer": "Query text is not written to operational logs.",
+      "relevant_document_ids": ["synthetic-security"],
+      "expected_keywords": ["query text", "operational logs"],
+      "difficulty": "easy",
+      "category": "security"
+    }
+  ]
+}

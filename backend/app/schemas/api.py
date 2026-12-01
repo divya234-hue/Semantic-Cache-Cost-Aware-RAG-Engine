@@ -58,6 +58,7 @@ class AskResponse(BaseModel):
     final_tier: str | None = None
     response_latency_ms: float | None = Field(default=None, ge=0)
     generation_latency_ms: float | None = Field(default=None, ge=0)
+    stage_timings_ms: dict[str, float] = Field(default_factory=dict)
     estimated_cost_usd: float | None = Field(default=None, ge=0)
     cost_status: Literal["estimated", "actual", "unknown", "not_required"] = "unknown"
     cost_estimation_source: str | None = None
@@ -185,3 +186,43 @@ class RoutingStatusResponse(BaseModel):
     maximum_tier: Literal["economy", "standard", "premium"]
     tiers: dict[str, ModelTierStatus]
     fallback_configured: bool
+
+
+class EvaluationRunRequest(BaseModel):
+    dataset_id: str = Field(min_length=1, max_length=64)
+    k_values: list[int] = Field(default_factory=lambda: [1, 3, 5], min_length=1, max_length=10)
+    compare_cache: bool = True
+
+    @field_validator("k_values")
+    @classmethod
+    def validate_k_values(cls, values: list[int]) -> list[int]:
+        if any(value < 1 or value > 20 for value in values):
+            raise ValueError("Evaluation K values must be in the range 1..20.")
+        if len(set(values)) != len(values):
+            raise ValueError("Evaluation K values must be unique.")
+        return values
+
+
+class EvaluationDatasetsResponse(BaseModel):
+    datasets: list[dict[str, object]]
+
+
+class EvaluationRunsResponse(BaseModel):
+    runs: list[dict[str, object]]
+
+
+class EvaluationMetricsResponse(BaseModel):
+    run_count: int
+    completed_count: int
+    failed_count: int
+    dataset_count: int
+    datasets: list[str]
+    successful_cases: int
+    failed_cases: int
+
+
+class EvaluationHealthResponse(BaseModel):
+    status: Literal["ready", "unavailable"]
+    dataset_count: int
+    provider_calls_enabled: bool
+    maximum_cases_per_run: int

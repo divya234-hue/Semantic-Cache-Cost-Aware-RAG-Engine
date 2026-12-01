@@ -50,3 +50,4 @@ class AnswerResult:
     cost_status: str = "unknown"
     cost_estimation_source: str | None = None
     request_id: str | None = None
+    routing_latency_ms: float | None = None
