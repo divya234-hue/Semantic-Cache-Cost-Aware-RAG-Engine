@@ -21,6 +21,7 @@ from backend.app.services.document_loader import DocumentLoader
 from backend.app.services.embeddings import SentenceTransformerEmbedder
 from backend.app.services.metrics_store import MetricsStore
 from backend.app.services.rag_service import RagService
+from backend.app.services.retrieval import CrossEncoderReranker
 
 logging.basicConfig(
     level=logging.INFO,
@@ -141,6 +142,13 @@ def build_rag_service(settings: Settings) -> RagService:
         cache_ttl_seconds=settings.SEMANTIC_CACHE_TTL_SECONDS,
         confidence_threshold=settings.CONFIDENCE_THRESHOLD,
         tenant_isolation_enabled=settings.REQUIRE_TENANT_AUTH,
+        retrieval_candidate_multiplier=settings.RETRIEVAL_CANDIDATE_MULTIPLIER,
+        rrf_rank_constant=settings.RRF_RANK_CONSTANT,
+        reranker=(
+            CrossEncoderReranker(settings.RERANKER_MODEL_NAME)
+            if settings.RERANKER_ENABLED
+            else None
+        ),
     )
 
 

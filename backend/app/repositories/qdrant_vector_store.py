@@ -7,6 +7,7 @@ from typing import Any
 from qdrant_client import QdrantClient, models
 
 from backend.app.models.domain import DocumentChunk, RetrievedChunk
+from backend.app.services.retrieval import bm25_rank
 
 
 class QdrantVectorStore:
@@ -138,6 +139,7 @@ class QdrantVectorStore:
             payload = point.payload
             if not payload:
                 continue
+            score = float(point.score)
             retrieved.append(
                 RetrievedChunk(
                     chunk=DocumentChunk(
@@ -148,10 +150,78 @@ class QdrantVectorStore:
                         text=str(payload["text"]),
                         token_count=int(payload["token_count"]),
                     ),
-                    score=float(point.score),
+                    score=score,
+                    dense_score=score,
                 )
             )
         return retrieved
+
+    def search_keyword(
+        self,
+        query: str,
+        limit: int,
+        tenant_id: str = "tenant-default",
+        corpus_version: str | None = None,
+        allowed_document_ids: Sequence[str] | None = None,
+    ) -> list[RetrievedChunk]:
+        version = corpus_version or self.current_corpus_version(tenant_id)
+        if (
+            limit <= 0
+            or not version
+            or not self.client.collection_exists(self.collection_name)
+            or allowed_document_ids == []
+        ):
+            return []
+
+        conditions = [
+            models.FieldCondition(
+                key="corpus_version",
+                match=models.MatchValue(value=version),
+            ),
+            models.FieldCondition(
+                key="tenant_id",
+                match=models.MatchValue(value=tenant_id),
+            ),
+        ]
+        if allowed_document_ids is not None:
+            conditions.append(
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchAny(any=list(allowed_document_ids)),
+                )
+            )
+
+        candidates: list[RetrievedChunk] = []
+        offset = None
+        while True:
+            records, offset = self.client.scroll(
+                collection_name=self.collection_name,
+                scroll_filter=models.Filter(must=conditions),
+                offset=offset,
+                limit=256,
+                with_payload=True,
+                with_vectors=False,
+            )
+            for record in records:
+                payload = record.payload
+                if not payload:
+                    continue
+                candidates.append(
+                    RetrievedChunk(
+                        chunk=DocumentChunk(
+                            document_id=str(payload["document_id"]),
+                            chunk_id=str(payload["chunk_id"]),
+                            source_path=str(payload["source_path"]),
+                            corpus_version=str(payload["corpus_version"]),
+                            text=str(payload["text"]),
+                            token_count=int(payload["token_count"]),
+                        ),
+                        score=0.0,
+                    )
+                )
+            if offset is None:
+                break
+        return bm25_rank(query, candidates, limit=limit)
 
     def current_corpus_version(self, tenant_id: str) -> str | None:
         version = self._current_corpus_versions.get(tenant_id)

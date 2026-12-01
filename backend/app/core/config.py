@@ -192,6 +192,19 @@ class Settings(BaseSettings):
     max_document_bytes: int = Field(default=10 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
     min_retrieval_score: float = Field(default=0.2, ge=0, le=1)
     top_k: int = Field(default=5, ge=1, le=20)
+    RETRIEVAL_CANDIDATE_MULTIPLIER: int = Field(
+        default=3, ge=1, le=10, description="Candidate count multiplier before fusion"
+    )
+    RRF_RANK_CONSTANT: int = Field(
+        default=60, ge=1, le=1000, description="Reciprocal-rank fusion smoothing constant"
+    )
+    RERANKER_ENABLED: bool = Field(
+        default=False, description="Enable the optional local cross-encoder reranker"
+    )
+    RERANKER_MODEL_NAME: str = Field(
+        default="cross-encoder/ms-marco-MiniLM-L-6-v2",
+        description="Sentence Transformers CrossEncoder model ID",
+    )
 
     @property
     def documents_dir(self) -> Path:

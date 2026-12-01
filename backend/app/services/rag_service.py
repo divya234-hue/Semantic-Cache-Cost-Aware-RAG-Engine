@@ -21,6 +21,7 @@ from backend.app.models.domain import (
 )
 from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader, NoDocumentsFoundError
+from backend.app.services.retrieval import Reranker, reciprocal_rank_fusion
 
 logger = logging.getLogger(__name__)
 _CACHE_ERRORS = (
@@ -66,6 +67,15 @@ class VectorStore(Protocol):
         allowed_document_ids: Sequence[str] | None = None,
     ) -> list[RetrievedChunk]: ...
 
+    def search_keyword(
+        self,
+        query: str,
+        limit: int,
+        tenant_id: str = "tenant-default",
+        corpus_version: str | None = None,
+        allowed_document_ids: Sequence[str] | None = None,
+    ) -> list[RetrievedChunk]: ...
+
 
 class AnswerProvider(Protocol):
     name: str
@@ -91,6 +101,9 @@ class RagService:
         cache_ttl_seconds: int = 86400,
         confidence_threshold: float = 0.0,
         tenant_isolation_enabled: bool = False,
+        retrieval_candidate_multiplier: int = 3,
+        rrf_rank_constant: int = 60,
+        reranker: Reranker | None = None,
     ) -> None:
         self.loader = loader
         self.chunker = chunker
@@ -103,6 +116,9 @@ class RagService:
         self.cache_ttl_seconds = cache_ttl_seconds
         self.confidence_threshold = confidence_threshold
         self.tenant_isolation_enabled = tenant_isolation_enabled
+        self.retrieval_candidate_multiplier = retrieval_candidate_multiplier
+        self.rrf_rank_constant = rrf_rank_constant
+        self.reranker = reranker
         self._tenant_locks: weakref.WeakValueDictionary[str, threading.RLock] = (
             weakref.WeakValueDictionary()
         )
@@ -233,18 +249,69 @@ class RagService:
                         "output_tokens": 0,
                     }
 
+        candidate_limit = top_k * self.retrieval_candidate_multiplier
         search_kwargs = {
             "tenant_id": tenant_id,
             "corpus_version": current_version,
         }
-        if self._accepts_keyword(self.vector_store.search, "allowed_document_ids"):
+        dense_supports_document_scope = self._accepts_keyword(
+            self.vector_store.search, "allowed_document_ids"
+        )
+        if allowed_document_ids is not None and not dense_supports_document_scope:
+            raise RuntimeError(
+                "The configured vector store cannot enforce document-level retrieval permissions."
+            )
+        if dense_supports_document_scope:
             search_kwargs["allowed_document_ids"] = allowed_document_ids
-        retrieved = self.vector_store.search(
+        dense_results = self.vector_store.search(
             query_vector,
-            top_k,
+            candidate_limit,
             **search_kwargs,
         )
-        eligible = [chunk for chunk in retrieved if chunk.score >= self.min_retrieval_score]
+        keyword_search = getattr(self.vector_store, "search_keyword", None)
+        if (
+            keyword_search is not None
+            and allowed_document_ids is not None
+            and not self._accepts_keyword(keyword_search, "allowed_document_ids")
+        ):
+            raise RuntimeError(
+                "The configured keyword retriever cannot enforce document-level permissions."
+            )
+        keyword_kwargs = {
+            "tenant_id": tenant_id,
+            "corpus_version": current_version,
+        }
+        if keyword_search is not None and self._accepts_keyword(
+            keyword_search, "allowed_document_ids"
+        ):
+            keyword_kwargs["allowed_document_ids"] = allowed_document_ids
+        keyword_results = (
+            keyword_search(query, candidate_limit, **keyword_kwargs)
+            if keyword_search is not None
+            else []
+        )
+        retrieved = reciprocal_rank_fusion(
+            dense_results,
+            keyword_results,
+            limit=candidate_limit,
+            rank_constant=self.rrf_rank_constant,
+        )
+        if self.reranker is not None:
+            retrieved = self.reranker.rerank(query, retrieved)
+        eligible = [
+            chunk
+            for chunk in retrieved
+            if (
+                (chunk.dense_score is not None and chunk.dense_score >= self.min_retrieval_score)
+                or (chunk.keyword_score is not None and chunk.keyword_score > 0)
+                or (
+                    chunk.dense_score is None
+                    and chunk.keyword_score is None
+                    and chunk.score >= self.min_retrieval_score
+                )
+            )
+        ]
+        eligible = eligible[:top_k]
         answer_result = self.answer_provider.generate(query, eligible) if eligible else None
         if answer_result is None:
             result = {

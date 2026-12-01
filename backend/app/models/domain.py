@@ -22,6 +22,10 @@ class DocumentChunk:
 class RetrievedChunk:
     chunk: DocumentChunk
     score: float
+    dense_score: float | None = None
+    keyword_score: float | None = None
+    fusion_score: float | None = None
+    rerank_score: float | None = None
 
 
 @dataclass(frozen=True)

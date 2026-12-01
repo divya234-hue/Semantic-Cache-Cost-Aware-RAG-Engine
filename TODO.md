@@ -1,0 +1,90 @@
+# Upgrade roadmap
+
+The requested production upgrade spans multiple independent subsystems. This
+file tracks implementation honestly; a phase is complete only after its
+focused tests pass.
+
+## Status
+
+- [x] Phase 1 — Inspect architecture and record the baseline.
+- [x] Phase 2 — Dense + BM25 retrieval, reciprocal-rank fusion, and optional
+  local cross-encoder reranking.
+- [ ] Phase 3 — Exact-match cache, bypass, and freshness/permission validation.
+- [ ] Phase 4 — Cost-aware routing, provider fallback, and estimated-vs-actual cost.
+- [ ] Phase 5 — Persistent observability and reproducible evaluation with a real
+  20-case starter dataset and JSON/Markdown reports.
+- [ ] Phase 6 — Asynchronous ingestion, progress, retry, duplicate detection,
+  versioning, and vector cleanup.
+- [ ] Phase 7 — Frontend retrieval controls, ingestion status, source previews,
+  and analytics visualizations backed by real events.
+- [ ] Phase 8 — Security review and automated tenant/cache permission-boundary
+  tests.
+- [ ] Phase 9 — Docker/Compose, health checks, and CI for backend and frontend.
+- [ ] Phase 10 — Document verified behavior, setup, measured evaluation results,
+  and deployment limitations.
+
+## Remaining work by capability
+
+- Retrieval: add metadata filters once document metadata has a validated,
+  tenant-scoped schema; BM25 currently scans the allowed Qdrant payloads.
+- Documents: detect duplicate content and track per-document versions. Current
+  corpus hashing invalidates cache/index state but is not document versioning.
+- Cache: add exact-match lookup, request-level bypass, decision explanations,
+  and document-level freshness validation.
+- Routing: add explicit model availability/complexity policy and provider-failure
+  fallback. Existing confidence escalation and provider-reported token usage
+  remain available.
+- Cost: distinguish provider-reported actual usage from configured-price
+  estimates and label both accurately.
+- Observability: persist request IDs, stage timings, retrieval confidence,
+  errors, provider/model, and estimated-cost metrics; add date filters and
+  dashboard charts backed by those events.
+- Evaluation: implement deterministic retrieval/answer metrics and a CLI; do
+  not report scores until the dataset has actually been run.
+- Ingestion: move parsing/embedding/indexing out of the request path; expose
+  queued/processing/completed/failed status, progress, retry, and cleanup.
+- Frontend: add source previews, feedback, streaming if supported by the API,
+  and richer analytics. Existing chats are in-tab and current metrics are
+  summaries, not time-series graphs.
+- Security/deployment: review prompt-injection handling and default
+  authentication policy; add shared rate limits, containerized setup, health
+  checks, and CI. The current rate limiter is process-local.
+- Documentation: add deployment instructions, measured evaluation results,
+  screenshots, and a deployment roadmap after their corresponding features
+  exist.
+
+## Completed Phase 2 details
+
+- Dense and BM25 retrieval use the same tenant, corpus-version, and allowed
+  document filters.
+- Reciprocal Rank Fusion combines the two ranked lists; the candidate pool and
+  RRF smoothing constant are configurable.
+- A local cross-encoder reranker is opt-in. Its raw score is kept separate from
+  dense and BM25 scores.
+- Permission-filter incompatibility fails closed rather than searching
+  unscoped chunks.
+- Focused tests cover BM25 ranking, fusion, reranking, service integration, and
+  tenant/document filtering.
+
+## Baseline findings
+
+- The backend has tenant-aware auth, document grants, a semantic Qdrant cache,
+  provider adapters, and bounded SQLite request metrics.
+- At baseline, retrieval was dense-only. Ingestion and embedding are still
+  synchronous.
+- The initial `python -m pytest -q` baseline had 27 passing tests and one
+  pre-existing failure because `tests/unit/test_environment.py` expects
+  `evaluation/datasets/`; placeholder evaluation folders now satisfy that
+  structural check without claiming evaluation results.
+- Frontend tests/build could not start because frontend dependencies are not
+  installed in this checkout.
+- No evaluation scores or cost savings have been measured by this work.
+
+## Phase 2 validation
+
+- `python -m pytest -q` — 34 passed.
+- `python -m ruff check backend tests` — passed.
+- Changed-file Ruff formatting check — passed.
+- `python -m compileall -q backend tests` — passed.
+- The frontend was not modified; its baseline test/build commands could not
+  start because `node_modules` is absent.

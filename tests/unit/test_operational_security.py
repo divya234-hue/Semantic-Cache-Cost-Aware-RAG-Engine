@@ -85,6 +85,7 @@ def test_metrics_store_migrates_legacy_schema_without_losing_rows(tmp_path) -> N
     finally:
         store.close()
 
+
 def test_qdrant_cache_enforces_tenant_and_ttl(tmp_path) -> None:
     store = QdrantVectorStore(
         path=str(tmp_path / "qdrant"),
@@ -106,5 +107,63 @@ def test_qdrant_cache_enforces_tenant_and_ttl(tmp_path) -> None:
         assert store.search_cache([1.0, 0.0], "tenant-a", "version-a", 0.9) is None
         store.invalidate_cache("tenant-a")
         assert store.cache_entry_count("tenant-a", "version-a") == 0
+    finally:
+        store.client.close()
+
+
+def test_qdrant_keyword_search_enforces_tenant_and_document_scope(tmp_path) -> None:
+    from backend.app.models.domain import DocumentChunk
+
+    store = QdrantVectorStore(
+        path=str(tmp_path / "qdrant-keyword"),
+        collection_name="keyword_scope_test",
+        vector_size=2,
+    )
+    chunks = [
+        DocumentChunk(
+            "allowed", "allowed:0", "allowed.txt", "version-a", "Private orchard notes.", 3
+        ),
+        DocumentChunk(
+            "blocked", "blocked:0", "blocked.txt", "version-a", "Private orchard records.", 3
+        ),
+    ]
+    try:
+        store.upsert_corpus(chunks, [[1.0, 0.0], [1.0, 0.0]], "version-a", tenant_id="tenant-a")
+        store.upsert_corpus(
+            [
+                DocumentChunk(
+                    "other", "other:0", "other.txt", "version-b", "Private orchard data.", 3
+                )
+            ],
+            [[1.0, 0.0]],
+            "version-b",
+            tenant_id="tenant-b",
+        )
+
+        authorized = store.search_keyword(
+            "private orchard",
+            5,
+            tenant_id="tenant-a",
+            corpus_version="version-a",
+            allowed_document_ids=["allowed"],
+        )
+        unauthorized = store.search_keyword(
+            "private orchard",
+            5,
+            tenant_id="tenant-a",
+            corpus_version="version-a",
+            allowed_document_ids=[],
+        )
+        other_tenant = store.search_keyword(
+            "private orchard",
+            5,
+            tenant_id="tenant-b",
+            corpus_version="version-b",
+            allowed_document_ids=["allowed"],
+        )
+
+        assert [item.chunk.document_id for item in authorized] == ["allowed"]
+        assert unauthorized == []
+        assert other_tenant == []
     finally:
         store.client.close()

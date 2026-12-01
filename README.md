@@ -20,8 +20,9 @@ A local-first Retrieval-Augmented Generation (RAG) application that lets users u
 2. The app parses the file and splits it into overlapping chunks.
 3. Sentence Transformers generate embeddings; chunks are indexed in Qdrant.
 4. When a question arrives, the app checks the semantic cache within the current tenant/corpus/permission scope.
-5. If no suitable cache entry is found, it retrieves permitted chunks and generates an answer.
-6. The answer, citations, provider details, and usage metrics are returned; eligible answers can be cached.
+5. If no suitable cache entry is found, dense vector and BM25 keyword retrieval run with tenant, corpus-version, and allowed-document filters. Reciprocal Rank Fusion combines the ranked lists; an optional local cross-encoder can rerank the candidates.
+6. The answer provider generates an answer from eligible passages and returns citations.
+7. The answer, citations, provider details, and usage metrics are returned; eligible answers can be cached.
 
 ## Architecture
 
@@ -34,7 +35,9 @@ FastAPI backend
   ├── Authentication, sessions, tenant roles & document permissions
   ├── Document validation, parsing & chunking
   ├── Sentence Transformers embeddings
-  ├── Qdrant document retrieval & semantic cache
+  ├── Qdrant dense retrieval + BM25 / reciprocal-rank fusion
+  ├── Optional local cross-encoder reranker
+  ├── Qdrant semantic cache
   ├── Local extractive answerer / optional provider adapters
   └── SQLite bounded request metrics
 ```
@@ -166,6 +169,8 @@ Use `.env.example` as the reference. Common settings:
 | `APP_ENV` | development / testing / production |
 | `CORPUS_DIR` | Document storage directory |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | Chunking configuration |
+| `RETRIEVAL_CANDIDATE_MULTIPLIER`, `RRF_RANK_CONSTANT` | Candidate pool size and reciprocal-rank fusion configuration |
+| `RERANKER_ENABLED`, `RERANKER_MODEL_NAME` | Optional local Sentence Transformers cross-encoder |
 | `EMBEDDING_MODEL_NAME`, `EMBEDDING_DEVICE` | Embedding model and device |
 | `QDRANT_USE_LOCAL_STORAGE`, `QDRANT_LOCAL_PATH` | Embedded/local Qdrant settings |
 | `QDRANT_URL`, `QDRANT_API_KEY` | Remote Qdrant configuration |
@@ -226,6 +231,7 @@ Automated provider tests mock provider responses. They do not validate live cred
 - Local embedded Qdrant is single-process; production setup requires remote Qdrant.
 - No Docker/Compose deployment files, centralized monitoring, automated backups, or disaster-recovery configuration.
 - Retrieval, extractive answers, provider confidence, and cache similarity are not guarantees of factual correctness.
+- BM25 currently scores the tenant- and permission-filtered Qdrant corpus by scrolling its stored chunk payloads; very large corpora should use a persistent lexical index. Cross-encoder reranking is disabled by default and requires the configured model to be available locally or downloadable in the runtime.
 - Legacy vector data may need re-indexing; there is no automatic migration for it.
 
 ## Roadmap
