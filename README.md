@@ -3,7 +3,6 @@
 A local-first Retrieval-Augmented Generation (RAG) application that lets users upload documents, ask questions grounded in their content, and reuse semantically similar answers through a tenant-aware cache. Built with **FastAPI**, **React + TypeScript**, **Qdrant**, and **Sentence Transformers**.
 
 > **Status:** Learning and portfolio prototype for local development. It is not production-ready or security-certified.
-
 ## Highlights
 
 - **Document-based Q&A:** Upload TXT and parseable PDF documents, chunk them, embed them, and retrieve relevant passages.
