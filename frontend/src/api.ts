@@ -85,6 +85,11 @@ export interface Citation {
   retrieval_score: number
 }
 
+export interface ConversationTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface AskResponse {
   status: 'supported' | 'insufficient_evidence'
   answer: string
@@ -238,6 +243,16 @@ export interface EvaluationRunDetail extends EvaluationRunSummary {
     budget_blocked_count?: number
   }
   case_results?: Array<Record<string, unknown>>
+  retrieval_comparison?: {
+    status?: string
+    metrics?: Record<string, Record<string, Record<string, number | null>>>
+    delta_intelligent_minus_baseline?: Record<string, Record<string, number | null>>
+    latency?: Record<string, { mean_ms: number | null; p95_ms: number | null }>
+    embedding_input_tokens?: Record<string, number>
+    additional_embedding_input_tokens?: number
+    estimated_embedding_cost_usd?: Record<string, number> | null
+    embedding_cost_status?: string
+  } | null
 }
 
 export interface EvaluationMetrics {
@@ -423,11 +438,15 @@ export const ragApi = {
       )
     ).data
   },
-  async ask(query: string): Promise<AskResponse> {
+  async ask(
+    query: string,
+    conversationContext: ConversationTurn[] = [],
+  ): Promise<AskResponse> {
     return (
       await client.post<AskResponse>('/api/v1/ask', {
         query,
         top_k: 5,
+        conversation_context: conversationContext,
       })
     ).data
   },
@@ -472,6 +491,7 @@ export const ragApi = {
     dataset_id: string
     k_values: number[]
     compare_cache: boolean
+    compare_retrieval?: boolean
   }): Promise<EvaluationRunDetail> {
     return (
       await client.post<EvaluationRunDetail>('/api/v1/evaluation/run', payload)

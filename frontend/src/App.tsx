@@ -393,7 +393,14 @@ function Workspace({
       { id: messageId, question, status: 'loading' },
     ])
     try {
-      const answer = await ragApi.ask(question)
+      const conversationContext = messages
+        .filter((message) => message.status === 'answered' && message.answer)
+        .slice(-4)
+        .flatMap((message) => [
+          { role: 'user' as const, content: message.question.slice(0, 600) },
+          { role: 'assistant' as const, content: message.answer?.answer.slice(0, 600) ?? '' },
+        ])
+      const answer = await ragApi.ask(question, conversationContext)
       setMessages((current) =>
         current.map((message) =>
           message.id === messageId ? { ...message, status: 'answered', answer } : message,

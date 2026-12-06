@@ -187,6 +187,46 @@ reason code, fallback status, request ID, response/generation latency, and usage
 status. Cache hits return `routing_status: not_required`; bypassed cache
 requests still run normal model routing.
 
+### Advanced retrieval intelligence
+
+The retrieval-intelligence pipeline is opt-in. Set
+`RETRIEVAL_INTELLIGENCE_ENABLED=true` to enable it for normal `/api/v1/ask`
+requests. It applies deterministic, local follow-up query rewriting using
+bounded conversation context, creates a small set of focused query variants,
+fuses dense and BM25 result lists with Reciprocal Rank Fusion, adjusts initial
+retrieval depth using query complexity, and optionally compresses passages by
+sentence-level lexical relevance. The original follow-up question remains in
+the rewritten search text. The semantic cache continues to use the original
+question.
+
+Each stage is independently configurable with
+`QUERY_REWRITING_ENABLED`, `MULTI_QUERY_RETRIEVAL_ENABLED`,
+`ADAPTIVE_TOP_K_ENABLED`, and `CONTEXTUAL_COMPRESSION_ENABLED`;
+`RETRIEVAL_MULTI_QUERY_MAX_QUERIES` bounds query count (1–5). Existing
+tenant, corpus-version, and allowed-document filters apply to every query;
+the fused results are permission-filtered again before reranking or
+compression. Compression preserves chunk/document IDs for citations but uses
+lexical overlap, so it may remove useful paraphrased sentences. This pipeline
+does not call an LLM to rewrite queries and is not a prompt-injection defense.
+
+The React chat sends up to four preceding answered turns for follow-up
+resolution. The evaluation UI offers an explicit baseline-vs-intelligence
+comparison. The offline CLI can run the same retrieval-only comparison:
+
+```powershell
+python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5 --compare-retrieval
+```
+
+Comparison executes both pipelines against the same temporary dataset index,
+reranker configuration, tenant, document scope, and relevance labels. It
+reports measured Precision@K, Recall@K, MRR, nDCG, per-case wall-clock
+retrieval latency, and embedding input-token counts. Optional
+`EMBEDDING_PRICE_PER_1M_TOKENS_USD` produces an explicitly estimated cost from
+those counts; without it, embedding cost is unpriced. This is not provider
+billing and excludes answer-generation cost. Results depend on the dataset and
+local machine; synthetic benchmark results are not representative quality
+claims.
+
 Uploads accept `.txt`, `.pdf`, and `.docx`; the upload response confirms that
 the original file is stored, while the React client queues a separate ingestion
 job and polls its `pending`, `processing`, `completed`, or `failed` state.
@@ -341,7 +381,7 @@ generation-cost metadata and are not actual measured savings.
 API operations:
 
 - `POST /api/v1/evaluation/run` JSON body:
-  `{"dataset_id":"synthetic-rag-v1","k_values":[1,3,5],"compare_cache":true}`.
+  `{"dataset_id":"synthetic-rag-v1","k_values":[1,3,5],"compare_cache":true,"compare_retrieval":true}`.
 - `GET /api/v1/evaluation/results?limit=50` lists the authenticated tenant's
   recent runs; `GET /api/v1/evaluation/results/{run_id}` returns one owned run.
 - `GET /api/v1/evaluation/compare?left_run_id=…&right_run_id=…` compares two
@@ -386,6 +426,34 @@ Markdown outputs are the executed report:
 [JSON](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.json) ·
 [Markdown](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.md).
 
+#### Verified baseline-vs-intelligence retrieval comparison
+
+Run `fa6783c4-dcab-4355-aaa9-daaedb8a978e` measured the `--compare-retrieval`
+path against the same 20-case, four-document synthetic dataset. It used the
+deterministic demo hash embedder, local extractive answerer, and no reranker or
+external provider. The comparison explicitly runs the intelligence pipeline
+even when the application master flag is off; its individual stage toggles
+remain in effect. This small corpus has no follow-up cases and does not
+establish general relevance improvements.
+
+| Metric | Baseline | Intelligence |
+|---|---:|---:|
+| Precision@1 / Recall@1 | 1.000 / 1.000 | 1.000 / 1.000 |
+| Precision@3 / Recall@3 | 0.333 / 1.000 | 0.333 / 1.000 |
+| Precision@5 / Recall@5 | 0.200 / 1.000 | 0.200 / 1.000 |
+| MRR@5 / nDCG@5 | 1.000 / 1.000 | 1.000 / 1.000 |
+| Mean retrieval latency / P95 | 1.672 / 2.042 ms | 4.137 / 5.210 ms |
+| Embedding input tokens | 123 | 320 |
+
+On this synthetic dataset, retrieval metrics were unchanged while the
+intelligence path was slower and used 197 more embedding input tokens. The
+embedding price was not configured, so cost is unpriced; provider billing and
+answer-generation costs are excluded. This is a useful neutral benchmark
+result, not evidence that the features improve production retrieval.
+The [JSON report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.json)
+and [Markdown report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.md)
+contain per-case measurements and full configuration.
+
 ## Roles & permissions
 
 | Capability | ADMIN | EDITOR | VIEWER |
@@ -412,6 +480,10 @@ Use `.env.example` as the reference. Common settings:
 | `CORPUS_DIR` | Document storage directory |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | Chunking configuration |
 | `RETRIEVAL_CANDIDATE_MULTIPLIER`, `RRF_RANK_CONSTANT` | Candidate pool size and reciprocal-rank fusion configuration |
+| `RETRIEVAL_INTELLIGENCE_ENABLED` | Opt-in master flag for query rewriting, multi-query, adaptive depth, and compression |
+| `QUERY_REWRITING_ENABLED`, `MULTI_QUERY_RETRIEVAL_ENABLED`, `ADAPTIVE_TOP_K_ENABLED`, `CONTEXTUAL_COMPRESSION_ENABLED` | Individual intelligence-stage toggles |
+| `RETRIEVAL_MULTI_QUERY_MAX_QUERIES` | Maximum generated search queries (1–5) |
+| `EMBEDDING_PRICE_PER_1M_TOKENS_USD` | Optional price used only for estimated retrieval-comparison embedding cost |
 | `RERANKER_ENABLED`, `RERANKER_MODEL_NAME` | Optional local Sentence Transformers cross-encoder |
 | `EMBEDDING_MODEL_NAME`, `EMBEDDING_DEVICE` | Embedding model and device |
 | `QDRANT_USE_LOCAL_STORAGE`, `QDRANT_LOCAL_PATH` | Embedded/local Qdrant settings |

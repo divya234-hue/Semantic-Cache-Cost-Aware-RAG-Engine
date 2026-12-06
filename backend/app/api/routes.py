@@ -495,6 +495,7 @@ def ask(
             bypass_cache=payload.bypass_cache,
             task_type=payload.task_type,
             request_id=request_id,
+            conversation_context=[turn.model_dump() for turn in payload.conversation_context],
         )
     except ProviderBudgetExceededError as exc:
         logger.warning("Model routing could not satisfy the configured cost budget.")
@@ -1008,6 +1009,7 @@ def run_evaluation(
                 tenant.tenant_id,
                 k_values=payload.k_values,
                 compare_cache=payload.compare_cache,
+                compare_retrieval=payload.compare_retrieval,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

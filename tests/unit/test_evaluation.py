@@ -224,6 +224,8 @@ def test_runner_executes_isolated_cache_comparison_without_provider_usage(tmp_pa
         chunk_size_tokens=64,
         chunk_overlap_tokens=4,
         min_retrieval_score=0.0,
+        RETRIEVAL_INTELLIGENCE_ENABLED=True,
+        EMBEDDING_PRICE_PER_1M_TOKENS_USD=0.25,
     )
     dataset = EvaluationDataset.model_validate(
         {
@@ -256,7 +258,13 @@ def test_runner_executes_isolated_cache_comparison_without_provider_usage(tmp_pa
             store,
             embedder=DemoHashEmbedder(),
             allow_provider_calls=False,
-        ).run(dataset, "evaluation-test", k_values=[1, 3], compare_cache=True)
+        ).run(
+            dataset,
+            "evaluation-test",
+            k_values=[1, 3],
+            compare_cache=True,
+            compare_retrieval=True,
+        )
     finally:
         store.close()
 
@@ -272,8 +280,18 @@ def test_runner_executes_isolated_cache_comparison_without_provider_usage(tmp_pa
     )
     assert result["stage_availability"]["reranking_ms"] == "disabled"
     assert result["stage_availability"]["model_routing_ms"] == "not_used"
+    assert result["configuration"]["retrieval_intelligence_enabled"] is True
+    assert result["configuration"]["multi_query_retrieval_enabled"] is True
     assert "question" not in result["case_results"][0]
     assert result["cost"]["actual_cost_usd"] is None
+    comparison = result["retrieval_comparison"]
+    assert comparison["status"] == "measured"
+    assert comparison["synthetic_dataset"] is True
+    assert comparison["metrics"]["baseline"]["3"]["recall"] == 1.0
+    assert comparison["metrics"]["intelligent"]["3"]["recall"] == 1.0
+    assert comparison["embedding_cost_status"] == "estimated_from_configured_price"
+    assert comparison["estimated_embedding_cost_usd"]["intelligent"] is not None
+    assert comparison["case_results"][0]["baseline"]["latency_ms"] >= 0
 
 
 def test_runner_aggregates_reported_usage_and_labels_cost_as_estimated(

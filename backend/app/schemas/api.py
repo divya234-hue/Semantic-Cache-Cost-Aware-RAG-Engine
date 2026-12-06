@@ -1,6 +1,15 @@
+from __future__ import annotations
+
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class ConversationTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=600)
 
 
 class AskRequest(BaseModel):
@@ -16,6 +25,13 @@ class AskRequest(BaseModel):
         default="rag",
         description="Optional task hint used by the deterministic model-routing policy.",
     )
+    conversation_context: list[ConversationTurn] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def validate_context_length(self) -> AskRequest:
+        if sum(len(turn.content) for turn in self.conversation_context) > 3600:
+            raise ValueError("conversation_context exceeds the maximum total length.")
+        return self
 
     @field_validator("query")
     @classmethod
@@ -209,6 +225,7 @@ class EvaluationRunRequest(BaseModel):
     dataset_id: str = Field(min_length=1, max_length=64)
     k_values: list[int] = Field(default_factory=lambda: [1, 3, 5], min_length=1, max_length=10)
     compare_cache: bool = True
+    compare_retrieval: bool = False
 
     @field_validator("k_values")
     @classmethod

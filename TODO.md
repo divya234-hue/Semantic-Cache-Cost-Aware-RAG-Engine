@@ -23,6 +23,25 @@ focused tests pass.
 - [ ] Phase 10 — Document verified behavior, setup, measured evaluation results,
   and deployment limitations.
 
+## Advanced retrieval intelligence
+
+- [x] Add opt-in deterministic follow-up rewriting, bounded multi-query
+  retrieval with RRF, adaptive initial depth and weak-evidence widening, and
+  lexical contextual compression.
+- [x] Preserve tenant/document filters on every retrieval query and enforce a
+  post-fusion permission boundary before reranking/compression.
+- [x] Add retrieval-only baseline comparison reporting Precision@K, Recall@K,
+  MRR, nDCG, measured per-case latency, embedding token counts, and optional
+  explicitly estimated embedding cost.
+- [x] Expose comparison in the evaluation UI and offline CLI; document
+  configuration, methodology, and known lexical-rewrite/compression limits.
+- [x] Run and record a reproducible baseline-vs-intelligence benchmark after
+  integration tests. On the included 20-case synthetic dataset, relevance
+  metrics were unchanged, while mean/P95 retrieval latency increased from
+  1.672/2.042 ms to 4.137/5.210 ms and embedding input tokens increased from
+  123 to 320. Embedding price was unconfigured; results do not establish
+  production relevance.
+
 ## Remaining work by capability
 
 - Retrieval: add metadata filters once document metadata has a validated,

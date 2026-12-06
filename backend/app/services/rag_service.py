@@ -24,7 +24,14 @@ from backend.app.models.domain import (
 )
 from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader, NoDocumentsFoundError
-from backend.app.services.retrieval import Reranker, reciprocal_rank_fusion
+from backend.app.services.retrieval import (
+    Reranker,
+    adaptive_retrieval_depth,
+    compress_retrieved_chunks,
+    generate_search_queries,
+    reciprocal_rank_fusion_many,
+    rewrite_query,
+)
 
 logger = logging.getLogger(__name__)
 _CACHE_ERRORS = (
@@ -107,6 +114,12 @@ class RagService:
         retrieval_candidate_multiplier: int = 3,
         rrf_rank_constant: int = 60,
         reranker: Reranker | None = None,
+        retrieval_intelligence_enabled: bool = False,
+        query_rewriting_enabled: bool = True,
+        multi_query_retrieval_enabled: bool = True,
+        adaptive_top_k_enabled: bool = True,
+        contextual_compression_enabled: bool = True,
+        multi_query_max_queries: int = 3,
     ) -> None:
         self.loader = loader
         self.chunker = chunker
@@ -122,6 +135,12 @@ class RagService:
         self.retrieval_candidate_multiplier = retrieval_candidate_multiplier
         self.rrf_rank_constant = rrf_rank_constant
         self.reranker = reranker
+        self.retrieval_intelligence_enabled = retrieval_intelligence_enabled
+        self.query_rewriting_enabled = query_rewriting_enabled
+        self.multi_query_retrieval_enabled = multi_query_retrieval_enabled
+        self.adaptive_top_k_enabled = adaptive_top_k_enabled
+        self.contextual_compression_enabled = contextual_compression_enabled
+        self.multi_query_max_queries = multi_query_max_queries
         self._tenant_locks: weakref.WeakValueDictionary[str, threading.RLock] = (
             weakref.WeakValueDictionary()
         )
@@ -206,6 +225,8 @@ class RagService:
         task_type: str = "rag",
         request_id: str | None = None,
         include_evaluation_trace: bool = False,
+        conversation_context: Sequence[dict[str, str]] | None = None,
+        retrieval_intelligence_override: bool | None = None,
     ) -> dict[str, object]:
         request_id = request_id or uuid.uuid4().hex
         with self.tenant_corpus_lock(tenant_id):
@@ -221,6 +242,8 @@ class RagService:
                 request_id,
                 stage_timings,
                 include_evaluation_trace,
+                conversation_context or (),
+                retrieval_intelligence_override,
             )
             if include_evaluation_trace:
                 stage_timings["total_ms"] = (
@@ -245,6 +268,8 @@ class RagService:
         request_id: str,
         stage_timings: dict[str, float],
         include_evaluation_trace: bool,
+        conversation_context: Sequence[dict[str, str]],
+        retrieval_intelligence_override: bool | None,
     ) -> dict[str, object]:
         stage_timings["_started"] = time.perf_counter()
         cache_lookup_started = time.perf_counter()
@@ -376,7 +401,30 @@ class RagService:
         stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
         self._log_cache_decision(cache_status, cache_reason, tenant_id)
 
-        candidate_limit = top_k * self.retrieval_candidate_multiplier
+        use_intelligence = (
+            self.retrieval_intelligence_enabled
+            if retrieval_intelligence_override is None
+            else retrieval_intelligence_override
+        )
+        rewritten_query = (
+            rewrite_query(query, conversation_context)
+            if use_intelligence and self.query_rewriting_enabled
+            else query
+        )
+        search_queries = (
+            generate_search_queries(
+                rewritten_query,
+                max_queries=self.multi_query_max_queries,
+            )
+            if use_intelligence and self.multi_query_retrieval_enabled
+            else [rewritten_query]
+        )
+        effective_top_k = (
+            adaptive_retrieval_depth(rewritten_query, top_k)
+            if use_intelligence and self.adaptive_top_k_enabled
+            else top_k
+        )
+        candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
         search_kwargs = {
             "tenant_id": tenant_id,
             "corpus_version": current_version,
@@ -390,12 +438,21 @@ class RagService:
             )
         if dense_supports_document_scope:
             search_kwargs["allowed_document_ids"] = allowed_document_ids
+        dense_result_lists: list[list[RetrievedChunk]] = []
+        query_vectors: list[Sequence[float]] = []
         dense_started = time.perf_counter()
-        dense_results = self.vector_store.search(
-            query_vector,
-            candidate_limit,
-            **search_kwargs,
-        )
+        for search_query in search_queries:
+            search_vector = (
+                query_vector if search_query == query else self.embedder.embed_query(search_query)
+            )
+            query_vectors.append(search_vector)
+            dense_result_lists.append(
+                self.vector_store.search(
+                    search_vector,
+                    candidate_limit,
+                    **search_kwargs,
+                )
+            )
         stage_timings["dense_retrieval_ms"] = (time.perf_counter() - dense_started) * 1000
         keyword_search = getattr(self.vector_store, "search_keyword", None)
         if (
@@ -415,39 +472,94 @@ class RagService:
         ):
             keyword_kwargs["allowed_document_ids"] = allowed_document_ids
         keyword_started = time.perf_counter()
-        keyword_results = (
-            keyword_search(query, candidate_limit, **keyword_kwargs)
+        keyword_result_lists = (
+            [
+                keyword_search(search_query, candidate_limit, **keyword_kwargs)
+                for search_query in search_queries
+            ]
             if keyword_search is not None
             else []
         )
         if keyword_search is not None:
             stage_timings["bm25_retrieval_ms"] = (time.perf_counter() - keyword_started) * 1000
         fusion_started = time.perf_counter()
-        retrieved = reciprocal_rank_fusion(
-            dense_results,
-            keyword_results,
+        retrieved = reciprocal_rank_fusion_many(
+            [*dense_result_lists, *keyword_result_lists],
             limit=candidate_limit,
             rank_constant=self.rrf_rank_constant,
         )
         stage_timings["fusion_ms"] = (time.perf_counter() - fusion_started) * 1000
+        retrieved = self._permission_filter(retrieved, allowed_document_ids)
+        eligible = self._eligible_chunks(retrieved)
+        best_dense_score = max((item.dense_score or 0.0 for item in retrieved), default=0.0)
+        has_keyword_match = any((item.keyword_score or 0.0) > 0 for item in retrieved)
+        weak_evidence = (
+            best_dense_score < max(self.min_retrieval_score, 0.35) and not has_keyword_match
+        )
+        adaptive_expanded = bool(
+            use_intelligence
+            and self.adaptive_top_k_enabled
+            and weak_evidence
+            and effective_top_k < top_k
+        )
+        if adaptive_expanded:
+            effective_top_k = top_k
+            candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
+            dense_started = time.perf_counter()
+            dense_result_lists = [
+                self.vector_store.search(
+                    search_vector,
+                    candidate_limit,
+                    **search_kwargs,
+                )
+                for search_vector in query_vectors
+            ]
+            stage_timings["dense_retrieval_ms"] += (time.perf_counter() - dense_started) * 1000
+            if keyword_search is not None:
+                keyword_started = time.perf_counter()
+                keyword_result_lists = [
+                    keyword_search(search_query, candidate_limit, **keyword_kwargs)
+                    for search_query in search_queries
+                ]
+                stage_timings["bm25_retrieval_ms"] += (time.perf_counter() - keyword_started) * 1000
+            fusion_started = time.perf_counter()
+            retrieved = reciprocal_rank_fusion_many(
+                [*dense_result_lists, *keyword_result_lists],
+                limit=candidate_limit,
+                rank_constant=self.rrf_rank_constant,
+            )
+            stage_timings["fusion_ms"] += (time.perf_counter() - fusion_started) * 1000
+            retrieved = self._permission_filter(retrieved, allowed_document_ids)
         if self.reranker is not None:
             rerank_started = time.perf_counter()
             retrieved = self.reranker.rerank(query, retrieved)
             stage_timings["reranking_ms"] = (time.perf_counter() - rerank_started) * 1000
-        eligible = [
-            chunk
-            for chunk in retrieved
-            if (
-                (chunk.dense_score is not None and chunk.dense_score >= self.min_retrieval_score)
-                or (chunk.keyword_score is not None and chunk.keyword_score > 0)
-                or (
-                    chunk.dense_score is None
-                    and chunk.keyword_score is None
-                    and chunk.score >= self.min_retrieval_score
-                )
-            )
-        ]
-        eligible = eligible[:top_k]
+        eligible = self._eligible_chunks(retrieved)[:effective_top_k]
+        compression_input_count = len(eligible)
+        if use_intelligence and self.contextual_compression_enabled:
+            compression_started = time.perf_counter()
+            eligible = compress_retrieved_chunks(rewritten_query, eligible)
+            stage_timings["contextual_compression_ms"] = (
+                time.perf_counter() - compression_started
+            ) * 1000
+        stage_timings["retrieval_pipeline_ms"] = (
+            stage_timings.get("dense_retrieval_ms", 0.0)
+            + stage_timings.get("bm25_retrieval_ms", 0.0)
+            + stage_timings.get("fusion_ms", 0.0)
+            + stage_timings.get("reranking_ms", 0.0)
+            + stage_timings.get("contextual_compression_ms", 0.0)
+        )
+        retrieval_metadata = {
+            "retrieval_query_count": len(search_queries),
+            "retrieval_query_token_count": self._query_token_count(query)
+            + sum(self._query_token_count(item) for item in search_queries if item != query),
+            "selected_top_k": effective_top_k,
+            "candidate_depth": candidate_limit,
+            "retrieval_intelligence_enabled": use_intelligence,
+            "adaptive_expanded_for_weak_evidence": adaptive_expanded,
+            "compression_input_chunks": compression_input_count,
+            "compression_output_chunks": len(eligible),
+        }
         generation = self.answer_provider.generate
         generation_kwargs = {
             key: value
@@ -572,6 +684,7 @@ class RagService:
             }
         if include_evaluation_trace:
             result["_evaluation_trace"] = {
+                **retrieval_metadata,
                 "retrieved_chunks": [
                     {
                         "document_id": item.chunk.document_id,
@@ -597,6 +710,31 @@ class RagService:
             cache_reason,
             bypass_cache,
         )
+
+    @staticmethod
+    def _permission_filter(
+        retrieved: Sequence[RetrievedChunk],
+        allowed_document_ids: Sequence[str] | None,
+    ) -> list[RetrievedChunk]:
+        if allowed_document_ids is None:
+            return list(retrieved)
+        allowed = set(allowed_document_ids)
+        return [item for item in retrieved if item.chunk.document_id in allowed]
+
+    def _eligible_chunks(self, retrieved: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        return [
+            chunk
+            for chunk in retrieved
+            if (
+                (chunk.dense_score is not None and chunk.dense_score >= self.min_retrieval_score)
+                or (chunk.keyword_score is not None and chunk.keyword_score > 0)
+                or (
+                    chunk.dense_score is None
+                    and chunk.keyword_score is None
+                    and chunk.score >= self.min_retrieval_score
+                )
+            )
+        ]
 
     @staticmethod
     def _cached_result(
@@ -696,6 +834,166 @@ class RagService:
         ]
         finite_scores = [max(0.0, min(1.0, score)) for score in scores if math.isfinite(score)]
         return max(finite_scores, default=0.0)
+
+    def retrieve_for_evaluation(
+        self,
+        query: str,
+        top_k: int,
+        tenant_id: str,
+        *,
+        allowed_document_ids: Sequence[str] | None = None,
+        conversation_context: Sequence[dict[str, str]] = (),
+        use_intelligence: bool,
+    ) -> tuple[list[RetrievedChunk], dict[str, object]]:
+        """Return ranked, permission-filtered context without generating an answer."""
+        with self.tenant_corpus_lock(tenant_id):
+            current_version = getattr(
+                self.vector_store, "current_corpus_version", lambda _tenant: None
+            )(tenant_id)
+            started = time.perf_counter()
+            query_vector = self.embedder.embed_query(query)
+            stage_timings: dict[str, float] = {
+                "query_embedding_ms": (time.perf_counter() - started) * 1000
+            }
+            effective_top_k = (
+                adaptive_retrieval_depth(query, top_k)
+                if use_intelligence and self.adaptive_top_k_enabled
+                else top_k
+            )
+            rewritten_query = (
+                rewrite_query(query, conversation_context)
+                if use_intelligence and self.query_rewriting_enabled
+                else query
+            )
+            search_queries = (
+                generate_search_queries(
+                    rewritten_query,
+                    max_queries=self.multi_query_max_queries,
+                )
+                if use_intelligence and self.multi_query_retrieval_enabled
+                else [rewritten_query]
+            )
+            candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
+            dense_search = self.vector_store.search
+            supports_document_scope = self._accepts_keyword(dense_search, "allowed_document_ids")
+            if allowed_document_ids is not None and not supports_document_scope:
+                raise RuntimeError(
+                    "The configured vector store cannot enforce document-level retrieval permissions."
+                )
+            keyword_search = getattr(self.vector_store, "search_keyword", None)
+            if (
+                keyword_search is not None
+                and allowed_document_ids is not None
+                and not self._accepts_keyword(keyword_search, "allowed_document_ids")
+            ):
+                raise RuntimeError(
+                    "The configured keyword retriever cannot enforce document-level retrieval permissions."
+                )
+            search_kwargs: dict[str, object] = {
+                "tenant_id": tenant_id,
+                "corpus_version": current_version,
+            }
+            if supports_document_scope:
+                search_kwargs["allowed_document_ids"] = allowed_document_ids
+            keyword_kwargs: dict[str, object] = {
+                "tenant_id": tenant_id,
+                "corpus_version": current_version,
+            }
+            if keyword_search is not None and self._accepts_keyword(
+                keyword_search, "allowed_document_ids"
+            ):
+                keyword_kwargs["allowed_document_ids"] = allowed_document_ids
+
+            def retrieve_lists(depth: int):
+                dense_lists = []
+                keyword_lists = []
+                for search_query in search_queries:
+                    vector = (
+                        query_vector
+                        if search_query == query
+                        else self.embedder.embed_query(search_query)
+                    )
+                    started = time.perf_counter()
+                    dense_lists.append(dense_search(vector, depth, **search_kwargs))
+                    stage_timings["dense_retrieval_ms"] = (
+                        stage_timings.get("dense_retrieval_ms", 0.0)
+                        + (time.perf_counter() - started) * 1000
+                    )
+                    if keyword_search is not None:
+                        started = time.perf_counter()
+                        keyword_lists.append(keyword_search(search_query, depth, **keyword_kwargs))
+                        stage_timings["bm25_retrieval_ms"] = (
+                            stage_timings.get("bm25_retrieval_ms", 0.0)
+                            + (time.perf_counter() - started) * 1000
+                        )
+                return dense_lists, keyword_lists
+
+            dense_lists, keyword_lists = retrieve_lists(candidate_limit)
+            started = time.perf_counter()
+            retrieved = reciprocal_rank_fusion_many(
+                [*dense_lists, *keyword_lists],
+                limit=candidate_limit,
+                rank_constant=self.rrf_rank_constant,
+            )
+            stage_timings["fusion_ms"] = (time.perf_counter() - started) * 1000
+            retrieved = self._permission_filter(retrieved, allowed_document_ids)
+            eligible = self._eligible_chunks(retrieved)
+            best_dense_score = max((item.dense_score or 0.0 for item in retrieved), default=0.0)
+            has_keyword_match = any((item.keyword_score or 0.0) > 0 for item in retrieved)
+            expanded = bool(
+                use_intelligence
+                and self.adaptive_top_k_enabled
+                and effective_top_k < top_k
+                and best_dense_score < max(self.min_retrieval_score, 0.35)
+                and not has_keyword_match
+            )
+            if expanded:
+                effective_top_k = top_k
+                candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
+                dense_lists, keyword_lists = retrieve_lists(candidate_limit)
+                started = time.perf_counter()
+                retrieved = reciprocal_rank_fusion_many(
+                    [*dense_lists, *keyword_lists],
+                    limit=candidate_limit,
+                    rank_constant=self.rrf_rank_constant,
+                )
+                stage_timings["fusion_ms"] += (time.perf_counter() - started) * 1000
+                retrieved = self._permission_filter(retrieved, allowed_document_ids)
+            if self.reranker is not None:
+                started = time.perf_counter()
+                retrieved = self.reranker.rerank(query, retrieved)
+                stage_timings["reranking_ms"] = (time.perf_counter() - started) * 1000
+            eligible = self._eligible_chunks(retrieved)[:effective_top_k]
+            if use_intelligence and self.contextual_compression_enabled:
+                started = time.perf_counter()
+                eligible = compress_retrieved_chunks(rewritten_query, eligible)
+                stage_timings["contextual_compression_ms"] = (time.perf_counter() - started) * 1000
+            stage_timings["retrieval_pipeline_ms"] = (
+                stage_timings.get("dense_retrieval_ms", 0.0)
+                + stage_timings.get("bm25_retrieval_ms", 0.0)
+                + stage_timings.get("fusion_ms", 0.0)
+                + stage_timings.get("reranking_ms", 0.0)
+                + stage_timings.get("contextual_compression_ms", 0.0)
+            )
+            return eligible, {
+                "retrieval_query_count": len(search_queries),
+                "retrieval_query_token_count": sum(
+                    self._query_token_count(item) for item in search_queries
+                ),
+                "selected_top_k": effective_top_k,
+                "candidate_depth": candidate_limit,
+                "adaptive_expanded_for_weak_evidence": expanded,
+                "stage_timings_ms": stage_timings,
+            }
+
+    def _query_token_count(self, query: str) -> int:
+        return len(
+            self.embedder.tokenizer.encode(
+                query,
+                add_special_tokens=False,
+                truncation=False,
+            )
+        )
 
     @staticmethod
     def _log_cache_decision(status: str, reason: str, tenant_id: str) -> None:

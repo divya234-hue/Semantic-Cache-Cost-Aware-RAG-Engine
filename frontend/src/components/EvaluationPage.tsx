@@ -30,6 +30,7 @@ export function EvaluationPage() {
   const [selectedRun, setSelectedRun] = useState<string | null>(null)
   const [topK, setTopK] = useState(5)
   const [compareCache, setCompareCache] = useState(true)
+  const [compareRetrieval, setCompareRetrieval] = useState(false)
 
   const healthQuery = useQuery({
     queryKey: ['evaluation-health'],
@@ -87,6 +88,7 @@ export function EvaluationPage() {
       dataset_id: datasetId,
       k_values: [1, 3, 5],
       compare_cache: compareCache,
+      compare_retrieval: compareRetrieval,
     })
   }
 
@@ -179,6 +181,14 @@ export function EvaluationPage() {
               />
               Compare cache replay and bypass
             </label>
+            <label className="evaluation-checkbox">
+              <input
+                type="checkbox"
+                checked={compareRetrieval}
+                onChange={(event) => setCompareRetrieval(event.target.checked)}
+              />
+              Compare baseline and retrieval intelligence
+            </label>
             <button
               className="button button--primary"
               type="button"
@@ -262,6 +272,31 @@ export function EvaluationPage() {
                 <strong>Answer quality heuristics</strong>
                 <pre>{JSON.stringify(run.answer_quality ?? {}, null, 2)}</pre>
               </div>
+              {run.retrieval_comparison && (
+                <div className="evaluation-result__section">
+                  <strong>Baseline vs retrieval intelligence</strong>
+                  <pre>
+                    {JSON.stringify(
+                      {
+                        metrics: run.retrieval_comparison.metrics,
+                        delta_intelligent_minus_baseline:
+                          run.retrieval_comparison.delta_intelligent_minus_baseline,
+                        latency: run.retrieval_comparison.latency,
+                        embedding_input_tokens:
+                          run.retrieval_comparison.embedding_input_tokens,
+                        additional_embedding_input_tokens:
+                          run.retrieval_comparison.additional_embedding_input_tokens,
+                        estimated_embedding_cost_usd:
+                          run.retrieval_comparison.estimated_embedding_cost_usd,
+                        embedding_cost_status:
+                          run.retrieval_comparison.embedding_cost_status,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </div>
+              )}
               <div className="evaluation-result__section">
                 <strong>Stage availability</strong>
                 <div className="evaluation-stage-list">

@@ -63,6 +63,11 @@ def main() -> None:
         type=Path,
         default=Path("data/evaluation-reports"),
     )
+    parser.add_argument(
+        "--compare-retrieval",
+        action="store_true",
+        help="Measure baseline retrieval against the opt-in retrieval-intelligence pipeline.",
+    )
     arguments = parser.parse_args()
 
     settings = Settings()
@@ -89,6 +94,7 @@ def main() -> None:
             "evaluation-cli",
             k_values=arguments.k,
             compare_cache=True,
+            compare_retrieval=arguments.compare_retrieval,
         )
         arguments.output_dir.mkdir(parents=True, exist_ok=True)
         json_path = arguments.output_dir / f"{result['run_id']}.json"

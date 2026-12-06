@@ -157,6 +157,12 @@ def build_rag_service(
             if settings.RERANKER_ENABLED
             else None
         ),
+        retrieval_intelligence_enabled=settings.RETRIEVAL_INTELLIGENCE_ENABLED,
+        query_rewriting_enabled=settings.QUERY_REWRITING_ENABLED,
+        multi_query_retrieval_enabled=settings.MULTI_QUERY_RETRIEVAL_ENABLED,
+        adaptive_top_k_enabled=settings.ADAPTIVE_TOP_K_ENABLED,
+        contextual_compression_enabled=settings.CONTEXTUAL_COMPRESSION_ENABLED,
+        multi_query_max_queries=settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
     )
 
 

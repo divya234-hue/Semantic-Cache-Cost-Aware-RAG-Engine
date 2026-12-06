@@ -55,6 +55,13 @@ class EvaluationDocument(BaseModel):
         return value
 
 
+class EvaluationConversationTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(pattern=r"^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=600)
+
+
 class EvaluationCase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -64,6 +71,10 @@ class EvaluationCase(BaseModel):
     relevant_document_ids: list[str] = Field(default_factory=list, max_length=100)
     relevant_chunk_ids: list[str] = Field(default_factory=list, max_length=500)
     expected_keywords: list[str] = Field(default_factory=list, max_length=50)
+    conversation_context: list[EvaluationConversationTurn] = Field(
+        default_factory=list,
+        max_length=8,
+    )
     difficulty: str = Field(default="unspecified", max_length=40)
     category: str = Field(default="general", max_length=80)
 
@@ -75,6 +86,8 @@ class EvaluationCase(BaseModel):
             raise ValueError("Relevant document IDs must be unique.")
         if len(set(self.relevant_chunk_ids)) != len(self.relevant_chunk_ids):
             raise ValueError("Relevant chunk IDs must be unique.")
+        if sum(len(turn.content) for turn in self.conversation_context) > 3600:
+            raise ValueError("Conversation context exceeds the maximum total length.")
         return self
 
 
@@ -319,6 +332,62 @@ def _aggregate_metric_rows(
     return summary
 
 
+def _retrieval_comparison_report(
+    metrics: dict[str, list[dict[str, dict[str, float | None]]]],
+    latency: dict[str, list[float]],
+    query_tokens: dict[str, int],
+    case_results: list[dict[str, object]],
+    k_values: list[int],
+    embedding_price_per_million: float | None,
+    synthetic_dataset: bool,
+) -> dict[str, object]:
+    summaries = {name: _aggregate_metric_rows(rows, k_values) for name, rows in metrics.items()}
+    deltas: dict[str, dict[str, float | None]] = {}
+    for k in k_values:
+        deltas[str(k)] = {}
+        for metric in ("precision", "recall", "mrr", "ndcg"):
+            baseline = summaries["baseline"][str(k)][metric]
+            intelligent = summaries["intelligent"][str(k)][metric]
+            deltas[str(k)][metric] = (
+                float(intelligent) - float(baseline)
+                if isinstance(baseline, (int, float)) and isinstance(intelligent, (int, float))
+                else None
+            )
+    additional_tokens = query_tokens["intelligent"] - query_tokens["baseline"]
+    return {
+        "status": "measured",
+        "methodology": (
+            "Same indexed corpus, embedding model, tenant/document filter, reranker, and "
+            "labeled cases; baseline uses one original query, intelligent uses configured "
+            "rewrite/multi-query/adaptive/compression features. Results are retrieval-only "
+            "and exclude answer generation and cache effects."
+        ),
+        "synthetic_dataset": synthetic_dataset,
+        "metrics": summaries,
+        "delta_intelligent_minus_baseline": deltas,
+        "latency": {
+            name: latency_summary(values, len(values), sum(values) / 1000)
+            for name, values in latency.items()
+        },
+        "embedding_input_tokens": dict(query_tokens),
+        "additional_embedding_input_tokens": additional_tokens,
+        "estimated_embedding_cost_usd": (
+            {
+                name: tokens * embedding_price_per_million / 1_000_000
+                for name, tokens in query_tokens.items()
+            }
+            if embedding_price_per_million is not None
+            else None
+        ),
+        "embedding_cost_status": (
+            "estimated_from_configured_price"
+            if embedding_price_per_million is not None
+            else "unpriced"
+        ),
+        "case_results": case_results,
+    }
+
+
 class EvaluationBudgetStore(Protocol):
     def start_run(
         self, run_id: str, tenant_id: str, dataset_id: str, dataset_version: str
@@ -392,6 +461,7 @@ class EvaluationRunner:
         *,
         k_values: list[int] | None = None,
         compare_cache: bool = True,
+        compare_retrieval: bool = False,
     ) -> dict[str, object]:
         k_values = sorted(set(k_values or [1, 3, 5]))
         if not k_values or len(k_values) > _MAX_K_VALUES or any(k <= 0 or k > 20 for k in k_values):
@@ -400,7 +470,15 @@ class EvaluationRunner:
         started = time.perf_counter()
         self.store.start_run(run_id, tenant_id, dataset.dataset_id, dataset.version)
         try:
-            result = self._execute(dataset, tenant_id, run_id, k_values, compare_cache, started)
+            result = self._execute(
+                dataset,
+                tenant_id,
+                run_id,
+                k_values,
+                compare_cache,
+                compare_retrieval,
+                started,
+            )
             self.store.complete_run(run_id, tenant_id, result)
             return {"run_id": run_id, **result}
         except Exception as exc:
@@ -421,6 +499,7 @@ class EvaluationRunner:
         run_id: str,
         k_values: list[int],
         compare_cache: bool,
+        compare_retrieval: bool,
         started: float,
     ) -> dict[str, object]:
         if self.embedder is None:
@@ -466,6 +545,12 @@ class EvaluationRunner:
                 tenant_isolation_enabled=True,
                 retrieval_candidate_multiplier=self.settings.RETRIEVAL_CANDIDATE_MULTIPLIER,
                 rrf_rank_constant=self.settings.RRF_RANK_CONSTANT,
+                retrieval_intelligence_enabled=self.settings.RETRIEVAL_INTELLIGENCE_ENABLED,
+                query_rewriting_enabled=self.settings.QUERY_REWRITING_ENABLED,
+                multi_query_retrieval_enabled=self.settings.MULTI_QUERY_RETRIEVAL_ENABLED,
+                adaptive_top_k_enabled=self.settings.ADAPTIVE_TOP_K_ENABLED,
+                contextual_compression_enabled=self.settings.CONTEXTUAL_COMPRESSION_ENABLED,
+                multi_query_max_queries=self.settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
             )
             case_results = []
             retrieval_rows: list[dict[str, float | None]] = []
@@ -485,11 +570,70 @@ class EvaluationRunner:
             generation_calls_avoided = 0
             embedding_calls_avoided = 0
             cache_latency_deltas: list[float] = []
+            comparison_metrics: dict[str, list[dict[str, dict[str, float | None]]]] = {
+                "baseline": [],
+                "intelligent": [],
+            }
+            comparison_latency: dict[str, list[float]] = {
+                "baseline": [],
+                "intelligent": [],
+            }
+            comparison_tokens: dict[str, int] = {"baseline": 0, "intelligent": 0}
+            comparison_case_results: list[dict[str, object]] = []
             successful = 0
             failed = 0
             for case in dataset.cases:
                 case_request_id = f"{run_id}:{case.case_id}"
                 try:
+                    conversation_context = [turn.model_dump() for turn in case.conversation_context]
+                    if compare_retrieval:
+                        per_case_comparison: dict[str, object] = {"case_id": case.case_id}
+                        for pipeline_name, use_intelligence in (
+                            ("baseline", False),
+                            ("intelligent", True),
+                        ):
+                            retrieval_started = time.perf_counter()
+                            retrieved_chunks, retrieval_metadata = service.retrieve_for_evaluation(
+                                case.question,
+                                max(k_values),
+                                tenant_id,
+                                allowed_document_ids=sorted(document_ids),
+                                conversation_context=conversation_context,
+                                use_intelligence=use_intelligence,
+                            )
+                            elapsed_ms = (time.perf_counter() - retrieval_started) * 1000
+                            use_chunk_labels = bool(case.relevant_chunk_ids)
+                            relevant_ids = (
+                                case.relevant_chunk_ids
+                                if use_chunk_labels
+                                else case.relevant_document_ids
+                            )
+                            ranked_ids = (
+                                [item.chunk.chunk_id for item in retrieved_chunks]
+                                if use_chunk_labels
+                                else list(
+                                    dict.fromkeys(
+                                        item.chunk.document_id for item in retrieved_chunks
+                                    )
+                                )
+                            )
+                            comparison_metrics[pipeline_name].append(
+                                retrieval_metrics(ranked_ids, relevant_ids, k_values)
+                            )
+                            comparison_latency[pipeline_name].append(elapsed_ms)
+                            query_tokens = int(retrieval_metadata["retrieval_query_token_count"])
+                            comparison_tokens[pipeline_name] += query_tokens
+                            per_case_comparison[pipeline_name] = {
+                                "retrieval": retrieval_metrics(
+                                    ranked_ids,
+                                    relevant_ids,
+                                    k_values,
+                                ),
+                                "latency_ms": elapsed_ms,
+                                "search_query_count": retrieval_metadata["retrieval_query_count"],
+                                "embedding_input_tokens": query_tokens,
+                            }
+                        comparison_case_results.append(per_case_comparison)
                     first = service.ask(
                         case.question,
                         max(k_values),
@@ -498,6 +642,7 @@ class EvaluationRunner:
                         permission_scope=f"evaluation:{run_id}:{case.case_id}",
                         request_id=f"{case_request_id}:initial",
                         include_evaluation_trace=True,
+                        conversation_context=conversation_context,
                     )
                     trace = first.get("_evaluation_trace", {})
                     trace = trace if isinstance(trace, dict) else {}
@@ -556,6 +701,7 @@ class EvaluationRunner:
                             permission_scope=f"evaluation:{run_id}:{case.case_id}",
                             request_id=f"{case_request_id}:replay",
                             include_evaluation_trace=True,
+                            conversation_context=conversation_context,
                         )
                         replay_status = str(replay.get("cache_status", "unknown"))
                         self._count_cache(cache_counts, replay_status)
@@ -604,6 +750,7 @@ class EvaluationRunner:
                             bypass_cache=True,
                             request_id=f"{case_request_id}:bypass",
                             include_evaluation_trace=True,
+                            conversation_context=conversation_context,
                         )
                         self._count_cache(cache_counts, str(bypass.get("cache_status", "unknown")))
                         bypass_trace = bypass.get("_evaluation_trace", {})
@@ -697,6 +844,19 @@ class EvaluationRunner:
                 stage_availability["reranking_ms"] = "disabled"
             if not self.allow_provider_calls:
                 stage_availability["model_routing_ms"] = "not_used"
+            retrieval_comparison = (
+                _retrieval_comparison_report(
+                    comparison_metrics,
+                    comparison_latency,
+                    comparison_tokens,
+                    comparison_case_results,
+                    k_values,
+                    self.settings.EMBEDDING_PRICE_PER_1M_TOKENS_USD,
+                    dataset.synthetic,
+                )
+                if compare_retrieval
+                else None
+            )
             return {
                 "dataset_id": dataset.dataset_id,
                 "dataset_version": dataset.version,
@@ -705,8 +865,12 @@ class EvaluationRunner:
                 "case_count": len(dataset.cases),
                 "success_count": successful,
                 "failure_count": failed,
-                "configuration": self._safe_configuration(max(k_values), compare_cache),
+                "configuration": {
+                    **self._safe_configuration(max(k_values), compare_cache),
+                    "compare_retrieval": compare_retrieval,
+                },
                 "retrieval": _aggregate_metric_rows(retrieval_rows, k_values),
+                "retrieval_comparison": retrieval_comparison,
                 "answer_quality": self._aggregate_answer_metrics(answer_rows),
                 "latency": {
                     stage: latency_summary(values, successful, elapsed)
@@ -817,6 +981,13 @@ class EvaluationRunner:
             "reranker_model": (
                 self.settings.RERANKER_MODEL_NAME if self.settings.RERANKER_ENABLED else None
             ),
+            "retrieval_intelligence_enabled": self.settings.RETRIEVAL_INTELLIGENCE_ENABLED,
+            "query_rewriting_enabled": self.settings.QUERY_REWRITING_ENABLED,
+            "multi_query_retrieval_enabled": self.settings.MULTI_QUERY_RETRIEVAL_ENABLED,
+            "adaptive_top_k_enabled": self.settings.ADAPTIVE_TOP_K_ENABLED,
+            "contextual_compression_enabled": self.settings.CONTEXTUAL_COMPRESSION_ENABLED,
+            "multi_query_max_queries": self.settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
+            "embedding_price_per_1m_tokens_usd": (self.settings.EMBEDDING_PRICE_PER_1M_TOKENS_USD),
             "embedding_model": embedding_model,
             "provider_calls_enabled": self.allow_provider_calls,
             "answer_provider": "model_router" if self.allow_provider_calls else "local_extractive",

@@ -255,6 +255,9 @@ describe('authentication UI', () => {
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Evaluation' }))
     expect(await screen.findByRole('heading', { name: 'RAG evaluation' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Compare baseline and retrieval intelligence',
+    }))
     fireEvent.click(await screen.findByRole('button', { name: 'Run evaluation' }))
 
     expect(await screen.findByText('synthetic-rag-v1 · completed')).toBeTruthy()
@@ -262,6 +265,7 @@ describe('authentication UI', () => {
       dataset_id: 'synthetic-rag-v1',
       k_values: [1, 3, 5],
       compare_cache: true,
+      compare_retrieval: true,
     })
     const recallMetric = await screen.findByText('Recall@5')
     expect(recallMetric.parentElement?.textContent).toContain('0.750')

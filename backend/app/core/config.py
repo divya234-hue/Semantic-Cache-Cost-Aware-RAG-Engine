@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     EMBEDDING_DEVICE: Literal["cpu", "cuda"] = Field(
         default="cpu", description="Compute device for embeddings"
     )
+    EMBEDDING_PRICE_PER_1M_TOKENS_USD: float | None = Field(
+        default=None,
+        ge=0,
+        description="Optional estimated embedding price used by retrieval benchmarks",
+    )
 
     # --- Vector Store (Qdrant) ---
     QDRANT_USE_LOCAL_STORAGE: bool = Field(
@@ -232,6 +237,15 @@ class Settings(BaseSettings):
         default="cross-encoder/ms-marco-MiniLM-L-6-v2",
         description="Sentence Transformers CrossEncoder model ID",
     )
+    RETRIEVAL_INTELLIGENCE_ENABLED: bool = Field(
+        default=False,
+        description="Enable opt-in query planning, multi-query retrieval, adaptive depth, and compression",
+    )
+    QUERY_REWRITING_ENABLED: bool = Field(default=True)
+    MULTI_QUERY_RETRIEVAL_ENABLED: bool = Field(default=True)
+    ADAPTIVE_TOP_K_ENABLED: bool = Field(default=True)
+    CONTEXTUAL_COMPRESSION_ENABLED: bool = Field(default=True)
+    RETRIEVAL_MULTI_QUERY_MAX_QUERIES: int = Field(default=3, ge=1, le=5)
 
     @property
     def documents_dir(self) -> Path:
