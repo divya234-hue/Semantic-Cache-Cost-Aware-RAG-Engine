@@ -5,7 +5,8 @@ A local-first Retrieval-Augmented Generation (RAG) application that lets users u
 > **Status:** Learning and portfolio prototype for local development. It is not production-ready or security-certified.
 ## Highlights
 
-- **Document-based Q&A:** Upload TXT and parseable PDF documents, chunk them, embed them, and retrieve relevant passages.
+- **Document-based Q&A:** Upload UTF-8 TXT, parseable PDF, and DOCX documents, chunk them, embed them, and retrieve relevant passages.
+- **Background ingestion:** Durable tenant-scoped jobs expose progress, retry transient failures with bounded exponential backoff, recover stale processing jobs on startup, and support manual retry.
 - **Semantic answer cache:** Reuses eligible previous answers based on similarity, expiry, tenant/corpus context, and permission scope.
 - **Cost-aware provider routing:** Local extractive answering by default, with optional provider adapters and confidence-based escalation.
 - **Citations & retrieval signals:** Responses include status, citations, retrieval scores, and cache information.
@@ -36,7 +37,8 @@ React + TypeScript (Vite)
         v
 FastAPI backend
   ├── Authentication, sessions, tenant roles & document permissions
-  ├── Document validation, parsing & chunking
+  ├── Validated TXT/PDF/DOCX documents, per-document content hashes and versions
+  ├── Persistent tenant-scoped ingestion jobs and background processing
   ├── Sentence Transformers embeddings
   ├── Qdrant dense retrieval + BM25 / reciprocal-rank fusion
   ├── Optional local cross-encoder reranker
@@ -63,7 +65,7 @@ Admin → validated local dataset → temporary Qdrant corpus/cache → measured
 | Vector database | Qdrant (embedded/local or remote) |
 | Cache | Semantic cache stored in Qdrant |
 | Authentication | Argon2 password hashing, JWT access cookies, rotating refresh sessions |
-| Database | SQLite for auth persistence and bounded metrics |
+| Database | SQLite for auth, ingestion jobs, bounded metrics, and evaluation history |
 | Tests | pytest, frontend tests, Ruff |
 
 ## Getting started (Windows / PowerShell)
@@ -147,7 +149,11 @@ API documentation is available at http://127.0.0.1:8000/docs while the backend i
 | POST | `/api/v1/documents/upload` | Upload document (ADMIN/EDITOR) |
 | DELETE | `/api/v1/documents/{filename}` | Delete authorized document |
 | GET / PUT | `/api/v1/documents/{filename}/permissions` | ADMIN: read/update document grants |
-| POST | `/api/v1/ingest` | Index tenant documents |
+| POST | `/api/v1/ingest` | Synchronously index tenant documents (compatibility endpoint) |
+| POST | `/api/v1/ingestion-jobs` | Queue background indexing (ADMIN/EDITOR) |
+| GET | `/api/v1/ingestion-jobs` | List recent tenant-scoped ingestion jobs |
+| GET | `/api/v1/ingestion-jobs/{job_id}` | Get tenant-scoped job status and progress |
+| POST | `/api/v1/ingestion-jobs/{job_id}/retry` | Retry a failed tenant-owned job (ADMIN/EDITOR) |
 | POST | `/api/v1/ask` | Ask a question against permitted documents |
 | GET | `/api/v1/metrics` | Tenant-scoped usage metrics |
 | GET | `/api/v1/settings` | ADMIN: application settings |
@@ -180,6 +186,53 @@ The ask request also accepts `task_type` (`rag`, `lookup`, `summary`,
 reason code, fallback status, request ID, response/generation latency, and usage/cost
 status. Cache hits return `routing_status: not_required`; bypassed cache
 requests still run normal model routing.
+
+Uploads accept `.txt`, `.pdf`, and `.docx`; the upload response confirms that
+the original file is stored, while the React client queues a separate ingestion
+job and polls its `pending`, `processing`, `completed`, or `failed` state.
+Progress covers parsing, chunking, embedding, and indexing. A failed job stores
+a non-sensitive error code and can be retried by an editor or admin.
+
+### Ingestion worker lifecycle and limitations
+
+Jobs are persisted in the configured application database. A conditional
+database update claims a due pending job, increments its attempt count, and
+assigns a fresh lease. Heartbeats and progress updates are accepted only from
+the current lease owner; completion, retry, and recovery transitions are also
+conditional on that ownership. A partial unique index allows at most one
+pending or processing job per tenant. Repeated requests for the same document
+generation return the active job instead of creating duplicate work.
+
+If a document upload or deletion changes the tenant's recorded document
+generation while a job is processing, the active job is marked for one
+follow-up pass. This prevents a completed pass over an older snapshot from
+being the final indexed state. Document generation is based on persisted document paths, content hashes,
+versions, and record update timestamps; edits made directly in the filesystem
+are not detected by this check.
+
+Each claim counts as an attempt. Failures are retried up to the job's
+`max_attempts` (three by default) with exponential delay capped at 60 seconds;
+exhausted jobs become `failed` and require an editor/admin retry. A worker
+heartbeat updates the job timestamp. Startup and periodic recovery sweeps
+return expired processing jobs to pending with the same bounded retry policy,
+or fail them when the retry limit is exhausted.
+
+Qdrant chunk IDs are deterministic, so replaying a corpus upsert does not
+duplicate points. New points carry an indexing timestamp; after a process
+restart, the latest indexed generation is selected if cleanup of an older
+generation was interrupted. Successful replay removes points from older
+generations. The database job state and Qdrant writes are not one transaction:
+a crash can leave old points physically present until recovery/retry completes
+cleanup, and this design does not provide transactional visibility for a
+partially completed remote Qdrant write.
+
+Each API process runs one in-process worker thread. Database claims and the
+active-job constraint coordinate competing workers, but this is not a
+distributed queue, and SQLite/local embedded Qdrant are not validated for
+multi-instance production load. Job retention is not implemented. Use a
+shared, supported database and remote Qdrant only after workload-specific
+concurrency, crash-recovery, and backup testing; this prototype is not
+production-ready.
 
 Both paths are scoped by tenant, permission scope, corpus version, and
 `top_k`. Stored citations are checked against the caller's current allowed
@@ -394,7 +447,7 @@ See comments in `.env.example` for the full set of options and constraints.
 - Keep secrets in environment variables or a secret manager; do not commit `.env`.
 - For production, use HTTPS, secure origins, remote HTTPS Qdrant with API-key protection, and managed secrets.
 - Local embedded Qdrant is intended for single-process development and must not be shared between server processes.
-- Uploaded files are limited to TXT and PDF and have validation/size limits; the project does not include antivirus scanning or OCR for scanned PDFs.
+- Uploaded files are limited to TXT, PDF, and DOCX and have validation/size limits; the project does not include antivirus scanning or OCR for scanned PDFs.
 - External answer providers receive the question and retrieved excerpts. Review their data policies before enabling them.
 - Authentication, tenant isolation, and caching reduce risk but are not a replacement for a deployment threat model or security audit.
 

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent } from 'react'
-import type { DocumentInfo } from '../api'
+import type { DocumentInfo, IngestionJob } from '../api'
 
 interface DocumentListProps {
   documents: DocumentInfo[]
@@ -24,10 +24,12 @@ interface DocumentListProps {
   deleteError: string | null
   deletingFilename: string | null
   reindexing: boolean
+  ingestionJob: IngestionJob | null
   onRefresh: () => void
   onUpload: (file: File) => void
   onDelete: (document: DocumentInfo) => void
   onReindex: () => void
+  onRetryIngestion: (jobId: string) => void
 }
 
 function formatFileSize(size: number): string {
@@ -50,10 +52,12 @@ export function DocumentList({
   deleteError,
   deletingFilename,
   reindexing,
+  ingestionJob,
   onRefresh,
   onUpload,
   onDelete,
   onReindex,
+  onRetryIngestion,
 }: DocumentListProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
@@ -88,7 +92,7 @@ export function DocumentList({
           <p className="eyebrow">Knowledge base</p>
           <h2>Documents</h2>
           <p className="panel-description">
-            Upload and manage PDF and UTF-8 text sources in your local corpus.
+            Upload and manage PDF, DOCX, and UTF-8 text sources in your tenant corpus.
           </p>
         </div>
         <div className="panel-heading__actions">
@@ -139,7 +143,7 @@ export function DocumentList({
             <span>
               {uploading && uploadProgress !== null
                 ? `Upload progress · ${uploadProgress}%`
-                : 'PDF or TXT · stored locally and indexed after upload'}
+                : 'PDF, DOCX, or TXT · stored in this tenant corpus'}
             </span>
             {uploading && (
               <progress
@@ -163,15 +167,47 @@ export function DocumentList({
             ref={fileInput}
             className="visually-hidden"
             type="file"
-            accept=".txt,.pdf,text/plain,application/pdf"
+            accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             onChange={handleFileChange}
-            aria-label="Choose a TXT or PDF file"
+            aria-label="Choose a TXT, PDF, or DOCX file"
           />
         </div>
       )}
 
       {uploadMessage && <div className="notice notice--success" role="status">{uploadMessage}</div>}
       {uploadError && <div className="notice notice--error" role="alert">{uploadError}</div>}
+      {ingestionJob && (
+        <div className={`notice ${ingestionJob.status === 'failed' ? 'notice--error' : 'notice--info'}`} role="status">
+          <strong>Ingestion {ingestionJob.status}</strong>
+          {ingestionJob.status !== 'completed' && (
+            <span> · {ingestionJob.progress}% · attempt {Math.max(1, ingestionJob.attempt_count)} of {ingestionJob.max_attempts}</span>
+          )}
+          {ingestionJob.status === 'completed' && (
+            <span>
+              {` · ${ingestionJob.documents_ingested ?? 0} documents, ${ingestionJob.chunks_indexed ?? 0} chunks`}
+            </span>
+          )}
+          {ingestionJob.error_code && <span>{` · Error: ${ingestionJob.error_code}`}</span>}
+          {ingestionJob.status === 'failed' && (
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={() => onRetryIngestion(ingestionJob.id)}
+              disabled={uploading || reindexing}
+            >
+              Retry ingestion
+            </button>
+          )}
+          {(ingestionJob.status === 'pending' || ingestionJob.status === 'processing') && (
+            <progress
+              className="upload-progress"
+              max="100"
+              value={ingestionJob.progress}
+              aria-label="Ingestion progress"
+            />
+          )}
+        </div>
+      )}
       {deleteMessage && <div className="notice notice--success" role="status">{deleteMessage}</div>}
       {deleteError && <div className="notice notice--error" role="alert">{deleteError}</div>}
       {error && <div className="notice notice--error" role="alert">{error}</div>}
@@ -193,6 +229,7 @@ export function DocumentList({
           <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
             <option value="all">All types</option>
             <option value=".pdf">PDF</option>
+            <option value=".docx">DOCX</option>
             <option value=".txt">TXT</option>
           </select>
         </label>
@@ -232,7 +269,7 @@ export function DocumentList({
                 <span className="file-icon" aria-hidden="true"><FileText size={17} /></span>
                 <span className="document-row__text">
                   <strong title={document.name}>{document.name}</strong>
-                  <small>{document.extension.replace('.', '').toUpperCase()}</small>
+                  <small>{document.extension.replace('.', '').toUpperCase()} · v{document.version ?? 1}</small>
                 </span>
               </span>
               <span className="document-row__meta">{formatFileSize(document.size_bytes)}</span>

@@ -76,6 +76,7 @@ def record_document_owner(
     tenant_id: str,
     source_path: str,
     owner_user_id: str,
+    content_hash: str | None = None,
 ) -> DocumentRecord:
     now = datetime.now(UTC)
     record = get_document_record(db, tenant_id, source_path)
@@ -84,6 +85,8 @@ def record_document_owner(
             id=str(uuid.uuid4()),
             tenant_id=tenant_id,
             source_path=source_path,
+            content_hash=content_hash,
+            version=1,
             owner_user_id=owner_user_id,
             created_at=now,
             updated_at=now,
@@ -93,6 +96,9 @@ def record_document_owner(
         db.query(DocumentPermission).filter(DocumentPermission.document_id == record.id).delete(
             synchronize_session=False
         )
+        if content_hash is not None and record.content_hash != content_hash:
+            record.version += 1
+        record.content_hash = content_hash
         record.owner_user_id = owner_user_id
         record.updated_at = now
     return record

@@ -1,15 +1,20 @@
 import base64
 import io
 import json
+import threading
 import time
 from collections.abc import Sequence
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
+from docx import Document
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
 from backend.app.core.config import Settings
 from backend.app.main import create_app
+from backend.app.models.auth import IngestionJob
 from backend.app.repositories.qdrant_vector_store import QdrantVectorStore
 from backend.app.services.answer_provider import ExtractiveAnswerProvider
 from backend.app.services.chunking import TextChunker
@@ -96,7 +101,11 @@ def _pdf_fixture() -> bytes:
     return output.getvalue()
 
 
-def _test_client(tmp_path: Path) -> tuple[TestClient, str]:
+def _test_client(
+    tmp_path: Path,
+    *,
+    max_document_bytes: int = 1024,
+) -> tuple[TestClient, str]:
     secret = "isolated-e2e-signing-key-with-32-bytes"
     settings = Settings(
         _env_file=None,
@@ -111,7 +120,7 @@ def _test_client(tmp_path: Path) -> tuple[TestClient, str]:
         CHUNK_OVERLAP=4,
         SEMANTIC_CACHE_THRESHOLD=0.95,
         SEMANTIC_CACHE_TTL_SECONDS=60,
-        max_document_bytes=1024,
+        max_document_bytes=max_document_bytes,
         min_retrieval_score=0.2,
     )
     embedder = FakeEmbedder()
@@ -358,8 +367,240 @@ def test_upload_rejects_traversal_oversize_and_malformed_content(tmp_path: Path)
             files={"file": ("broken.pdf", b"not a pdf", "application/pdf")},
         )
         assert invalid_pdf.status_code == 400
+        invalid_docx = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={"file": ("broken.docx", b"not a zip archive", "application/octet-stream")},
+        )
+        assert invalid_docx.status_code == 400
+        malformed_package = BytesIO()
+        with ZipFile(malformed_package, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", "<document>")
+        invalid_docx_xml = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={
+                "file": (
+                    "broken-xml.docx",
+                    malformed_package.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert invalid_docx_xml.status_code == 400
         unsafe_delete = client.delete(
             "/api/v1/documents/..%5C..%5Csecret.txt",
             headers=headers,
         )
         assert unsafe_delete.status_code in {400, 404}
+
+
+def test_docx_upload_duplicate_detection_and_document_versions(tmp_path: Path) -> None:
+    client, secret = _test_client(tmp_path, max_document_bytes=100_000)
+    headers = {"Authorization": f"Bearer {_token('alpha', secret)}"}
+
+    def make_docx(text: str) -> bytes:
+        document = Document()
+        document.add_paragraph(text)
+        output = BytesIO()
+        document.save(output)
+        return output.getvalue()
+
+    original = make_docx("Retrieval augmented generation uses cited evidence.")
+    with client:
+        uploaded = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={
+                "file": (
+                    "rag.docx",
+                    original,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert uploaded.status_code == 200
+
+        duplicate = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={
+                "file": (
+                    "duplicate.docx",
+                    original,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert duplicate.status_code == 409
+
+        replaced = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={
+                "file": (
+                    "rag.docx",
+                    make_docx("Retrieval augmented generation cites trusted sources."),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert replaced.status_code == 200
+        document_info = client.get("/api/v1/documents", headers=headers).json()["documents"][0]
+        assert document_info["version"] == 2
+
+        ingested = client.post("/api/v1/ingest", headers=headers)
+        assert ingested.status_code == 200
+        assert ingested.json()["documents_ingested"] == 1
+        assert ingested.json()["chunks_indexed"] >= 1
+
+
+def test_async_ingestion_job_reports_progress_and_is_tenant_scoped(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    client, secret = _test_client(tmp_path)
+    tenant_a = {"Authorization": f"Bearer {_token('alpha', secret)}"}
+    tenant_b = {"Authorization": f"Bearer {_token('bravo', secret)}"}
+    with client:
+        upload = client.post(
+            "/api/v1/documents/upload",
+            headers=tenant_a,
+            files={
+                "file": (
+                    "async.txt",
+                    b"Background jobs index documents with visible progress.",
+                    "text/plain",
+                )
+            },
+        )
+        assert upload.status_code == 200
+
+        service = client.app.state.rag_service
+        original_ingest = service.ingest
+        ingest_started = threading.Event()
+        release_ingest = threading.Event()
+        ingest_calls = 0
+
+        def delayed_ingest(*args, **kwargs):
+            nonlocal ingest_calls
+            ingest_calls += 1
+            if ingest_calls == 1:
+                ingest_started.set()
+                if not release_ingest.wait(timeout=3):
+                    raise TimeoutError("test release was not signalled")
+            return original_ingest(*args, **kwargs)
+
+        monkeypatch.setattr(service, "ingest", delayed_ingest)
+        try:
+            queued = client.post("/api/v1/ingestion-jobs", headers=tenant_a)
+            assert queued.status_code == 202
+            assert ingest_started.wait(timeout=2)
+            duplicate = client.post("/api/v1/ingestion-jobs", headers=tenant_a)
+            assert duplicate.status_code == 202
+            assert duplicate.json()["id"] == queued.json()["id"]
+            assert ingest_calls == 1
+        finally:
+            release_ingest.set()
+
+        job_id = queued.json()["id"]
+        assert queued.json()["status"] in {"pending", "processing", "completed"}
+
+        deadline = time.monotonic() + 5
+        job = queued.json()
+        while job["status"] in {"pending", "processing"} and time.monotonic() < deadline:
+            time.sleep(0.02)
+            job = client.get(f"/api/v1/ingestion-jobs/{job_id}", headers=tenant_a).json()
+
+        assert job["status"] == "completed"
+        assert job["progress"] == 100
+        assert job["documents_ingested"] == 1
+        assert job["chunks_indexed"] >= 1
+
+        with client.app.state.db_session_factory() as db:
+            failed_job = db.get(IngestionJob, job_id)
+            assert failed_job is not None
+            failed_job.status = "failed"
+            failed_job.attempt_count = failed_job.max_attempts
+            failed_job.error_code = "test_failure"
+            db.commit()
+        retried = client.post(f"/api/v1/ingestion-jobs/{job_id}/retry", headers=tenant_a)
+        assert retried.status_code == 200
+        deadline = time.monotonic() + 5
+        job = retried.json()
+        while job["status"] in {"pending", "processing"} and time.monotonic() < deadline:
+            time.sleep(0.02)
+            job = client.get(f"/api/v1/ingestion-jobs/{job_id}", headers=tenant_a).json()
+        assert job["status"] == "completed"
+
+        assert client.get(f"/api/v1/ingestion-jobs/{job_id}", headers=tenant_b).status_code == 404
+        assert client.get("/api/v1/ingestion-jobs", headers=tenant_b).json() == []
+        assert (
+            client.post(
+                f"/api/v1/ingestion-jobs/{job_id}/retry",
+                headers=tenant_b,
+            ).status_code
+            == 404
+        )
+        assert [
+            item["id"] for item in client.get("/api/v1/ingestion-jobs", headers=tenant_a).json()
+        ] == [job_id]
+
+
+def test_changed_documents_request_one_follow_up_ingestion(tmp_path: Path, monkeypatch) -> None:
+    client, secret = _test_client(tmp_path)
+    headers = {"Authorization": f"Bearer {_token('alpha', secret)}"}
+    with client:
+        first_upload = client.post(
+            "/api/v1/documents/upload",
+            headers=headers,
+            files={"file": ("generation.txt", b"first document generation", "text/plain")},
+        )
+        assert first_upload.status_code == 200
+
+        service = client.app.state.rag_service
+        original_ingest = service.ingest
+        ingest_started = threading.Event()
+        release_ingest = threading.Event()
+        ingest_calls = 0
+
+        def delayed_ingest(*args, **kwargs):
+            nonlocal ingest_calls
+            ingest_calls += 1
+            if ingest_calls == 1:
+                ingest_started.set()
+                if not release_ingest.wait(timeout=3):
+                    raise TimeoutError("test release was not signalled")
+            return original_ingest(*args, **kwargs)
+
+        monkeypatch.setattr(service, "ingest", delayed_ingest)
+        try:
+            queued = client.post("/api/v1/ingestion-jobs", headers=headers)
+            assert queued.status_code == 202
+            assert ingest_started.wait(timeout=2)
+
+            replacement = client.post(
+                "/api/v1/documents/upload",
+                headers=headers,
+                files={
+                    "file": ("generation.txt", b"replacement document generation", "text/plain")
+                },
+            )
+            assert replacement.status_code == 200
+            coalesced = client.post("/api/v1/ingestion-jobs", headers=headers)
+            assert coalesced.status_code == 202
+            assert coalesced.json()["id"] == queued.json()["id"]
+        finally:
+            release_ingest.set()
+
+        job_id = queued.json()["id"]
+        deadline = time.monotonic() + 5
+        job = queued.json()
+        while job["status"] in {"pending", "processing"} and time.monotonic() < deadline:
+            time.sleep(0.02)
+            job = client.get(f"/api/v1/ingestion-jobs/{job_id}", headers=headers).json()
+
+        assert job["status"] == "completed"
+        assert ingest_calls == 2
+        assert job["corpus_version"] is not None
+        assert service.vector_store.current_corpus_version("alpha") == job["corpus_version"]

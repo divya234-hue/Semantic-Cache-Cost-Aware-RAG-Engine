@@ -54,6 +54,7 @@ class QdrantVectorStore:
                 ),
             )
 
+        indexed_at = time.time_ns()
         points = [
             models.PointStruct(
                 id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tenant_id}:{chunk.chunk_id}")),
@@ -66,6 +67,7 @@ class QdrantVectorStore:
                     "text": chunk.text,
                     "token_count": chunk.token_count,
                     "tenant_id": tenant_id,
+                    "indexed_at": indexed_at,
                 },
             )
             for chunk, vector in zip(chunks, vectors, strict=True)
@@ -228,21 +230,36 @@ class QdrantVectorStore:
         version = self._current_corpus_versions.get(tenant_id)
         if version or not self.client.collection_exists(self.collection_name):
             return version
-        records, _ = self.client.scroll(
-            collection_name=self.collection_name,
-            scroll_filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="tenant_id",
-                        match=models.MatchValue(value=tenant_id),
-                    )
-                ]
-            ),
-            limit=1,
-            with_payload=["corpus_version"],
-        )
-        if records and records[0].payload:
-            version = str(records[0].payload["corpus_version"])
+        latest_indexed_at = -1
+        offset = None
+        while True:
+            records, offset = self.client.scroll(
+                collection_name=self.collection_name,
+                scroll_filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="tenant_id",
+                            match=models.MatchValue(value=tenant_id),
+                        )
+                    ]
+                ),
+                limit=256,
+                offset=offset,
+                with_payload=["corpus_version", "indexed_at"],
+            )
+            for record in records:
+                payload = record.payload
+                if not payload or not payload.get("corpus_version"):
+                    continue
+                indexed_at = payload.get("indexed_at", 0)
+                if not isinstance(indexed_at, int):
+                    indexed_at = 0
+                if indexed_at > latest_indexed_at:
+                    latest_indexed_at = indexed_at
+                    version = str(payload["corpus_version"])
+            if offset is None:
+                break
+        if version:
             self._current_corpus_versions[tenant_id] = version
         return version
 

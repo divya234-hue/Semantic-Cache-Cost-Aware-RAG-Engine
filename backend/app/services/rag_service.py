@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 import weakref
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
 
@@ -153,27 +153,45 @@ class RagService:
         tenant_key = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:32]
         return self.loader.documents_dir / "_tenants" / tenant_key
 
-    def ingest(self, tenant_id: str = "tenant-default") -> tuple[int, int, str]:
+    def ingest(
+        self,
+        tenant_id: str = "tenant-default",
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> tuple[int, int, str]:
         with self.tenant_corpus_lock(tenant_id):
-            self.invalidate_tenant(tenant_id)
+            self._invalidated_tenants.add(tenant_id)
+            self.invalidate_cache(tenant_id)
+            if progress_callback is not None:
+                progress_callback(5)
             loader = DocumentLoader(
                 self.tenant_documents_dir(tenant_id),
                 self.loader.max_document_bytes,
             )
             documents = loader.load_all()
             if not documents:
+                invalidate = getattr(self.vector_store, "invalidate_tenant", None)
+                if invalidate is not None:
+                    invalidate(tenant_id)
                 raise NoDocumentsFoundError(
-                    "No non-empty TXT or PDF documents were found in the configured corpus."
+                    "No non-empty TXT, PDF, or DOCX documents were found in the configured corpus."
                 )
 
             corpus_version = self._corpus_version(documents)
+            if progress_callback is not None:
+                progress_callback(20)
             chunks = self.chunker.split_documents(documents, corpus_version)
             if not chunks:
                 raise NoDocumentsFoundError("The corpus did not produce any indexable text chunks.")
+            if progress_callback is not None:
+                progress_callback(40)
             vectors = self.embedder.embed_documents([chunk.text for chunk in chunks])
+            if progress_callback is not None:
+                progress_callback(85)
             self.vector_store.upsert_corpus(chunks, vectors, corpus_version, tenant_id=tenant_id)
             self._invalidated_tenants.discard(tenant_id)
             self._indexed_document_counts[tenant_id] = (corpus_version, len(documents))
+            if progress_callback is not None:
+                progress_callback(100)
             return len(documents), len(chunks), corpus_version
 
     def ask(

@@ -412,3 +412,75 @@ def test_qdrant_keyword_search_enforces_tenant_and_document_scope(tmp_path) -> N
         assert other_tenant == []
     finally:
         store.client.close()
+
+
+def test_corpus_replacement_recovers_latest_version_and_removes_stale_vectors(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from backend.app.models.domain import DocumentChunk
+
+    qdrant_path = str(tmp_path / "qdrant-version-recovery")
+    collection_name = "version_recovery_test"
+    store = QdrantVectorStore(
+        path=qdrant_path,
+        collection_name=collection_name,
+        vector_size=2,
+    )
+    old_chunks = [
+        DocumentChunk("doc-a", "doc-a:0", "doc.txt", "version-a", "old first passage", 3),
+        DocumentChunk("doc-a", "doc-a:1", "doc.txt", "version-a", "old second passage", 3),
+    ]
+    new_chunks = [
+        DocumentChunk("doc-a", "doc-a:0", "doc.txt", "version-b", "new passage only", 3),
+    ]
+    store.upsert_corpus(old_chunks, [[1.0, 0.0], [1.0, 0.0]], "version-a", tenant_id="tenant-a")
+    original_delete = store.client.delete
+
+    def fail_corpus_cleanup(*args, **kwargs):
+        if kwargs.get("collection_name") == collection_name:
+            raise RuntimeError("simulated cleanup interruption")
+        return original_delete(*args, **kwargs)
+
+    monkeypatch.setattr(store.client, "delete", fail_corpus_cleanup)
+    with pytest.raises(RuntimeError, match="simulated cleanup interruption"):
+        store.upsert_corpus(
+            new_chunks,
+            [[0.0, 1.0]],
+            "version-b",
+            tenant_id="tenant-a",
+        )
+
+    monkeypatch.undo()
+    store.client.close()
+    recovered_store = QdrantVectorStore(
+        path=qdrant_path,
+        collection_name=collection_name,
+        vector_size=2,
+    )
+    try:
+        assert recovered_store.current_corpus_version("tenant-a") == "version-b"
+        visible = recovered_store.search_keyword(
+            "new passage",
+            5,
+            tenant_id="tenant-a",
+            corpus_version="version-b",
+        )
+        assert [item.chunk.text for item in visible] == ["new passage only"]
+
+        recovered_store.upsert_corpus(
+            new_chunks,
+            [[0.0, 1.0]],
+            "version-b",
+            tenant_id="tenant-a",
+        )
+        recovered_store.upsert_corpus(
+            new_chunks,
+            [[0.0, 1.0]],
+            "version-b",
+            tenant_id="tenant-a",
+        )
+        assert recovered_store.chunk_count("tenant-a", "version-a") == 0
+        assert recovered_store.chunk_count("tenant-a", "version-b") == 1
+    finally:
+        recovered_store.client.close()

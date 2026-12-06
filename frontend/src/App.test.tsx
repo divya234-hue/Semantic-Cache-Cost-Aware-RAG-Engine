@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   },
   rag: {
     listDocuments: vi.fn(),
+    uploadDocument: vi.fn(),
+    createIngestionJob: vi.fn(),
+    getIngestionJob: vi.fn(),
+    retryIngestionJob: vi.fn(),
     getMetrics: vi.fn(),
     getSettings: vi.fn(),
     getCacheStats: vi.fn(),
@@ -138,6 +142,44 @@ describe('authentication UI', () => {
     expect(screen.queryByRole('button', { name: 'Team & access' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'System & settings' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Evaluation' })).toBeNull()
+  })
+
+  it('uploads a document and displays the completed ingestion job', async () => {
+    const editor: AuthUser = { ...viewer, role: 'EDITOR' }
+    vi.mocked(authApi.me).mockResolvedValue(editor)
+    vi.mocked(ragApi.uploadDocument).mockResolvedValue({
+      filename: 'notes.docx',
+      size_bytes: 64,
+      message: 'uploaded',
+    })
+    vi.mocked(ragApi.createIngestionJob).mockResolvedValue({
+      id: 'job-1',
+      status: 'completed',
+      progress: 100,
+      attempt_count: 1,
+      max_attempts: 3,
+      next_attempt_at: null,
+      documents_ingested: 1,
+      chunks_indexed: 12,
+      corpus_version: 'version-1',
+      error_code: null,
+      created_at: '2025-01-01T00:00:00Z',
+      updated_at: '2025-01-01T00:00:01Z',
+      completed_at: '2025-01-01T00:00:01Z',
+    })
+
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Documents' }))
+    const file = new File(['Word document contents'], 'notes.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    })
+    fireEvent.change(screen.getByLabelText('Choose a TXT, PDF, or DOCX file'), {
+      target: { files: [file] },
+    })
+
+    expect(await screen.findByText(/Ingestion completed/)).toBeTruthy()
+    expect(screen.getByText(/1 documents, 12 chunks/)).toBeTruthy()
+    expect(ragApi.createIngestionJob).toHaveBeenCalledOnce()
   })
 
   it('lets an admin run a dataset evaluation and view returned results', async () => {

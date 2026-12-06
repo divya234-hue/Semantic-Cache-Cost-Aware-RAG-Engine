@@ -1,6 +1,12 @@
 import hashlib
+import io
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
+from docx import Document
+from docx.opc.exceptions import PackageNotFoundError
+from docx.oxml.exceptions import InvalidXmlError
+from lxml.etree import XMLSyntaxError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -16,7 +22,7 @@ class NoDocumentsFoundError(Exception):
 
 
 class DocumentLoader:
-    supported_suffixes = {".txt", ".pdf"}
+    supported_suffixes = {".txt", ".pdf", ".docx"}
 
     def __init__(self, documents_dir: Path, max_document_bytes: int) -> None:
         self.documents_dir = documents_dir
@@ -27,6 +33,7 @@ class DocumentLoader:
             raise DocumentLoadError("The configured documents directory is unavailable.")
 
         documents: list[LoadedDocument] = []
+        documents_root = self.documents_dir.resolve()
         paths = sorted(
             path
             for path in self.documents_dir.rglob("*")
@@ -35,15 +42,31 @@ class DocumentLoader:
         for path in paths:
             relative_path = path.relative_to(self.documents_dir).as_posix()
             try:
+                if path.is_symlink() or documents_root not in path.resolve().parents:
+                    raise DocumentLoadError("Symbolic-link documents are not accepted.")
                 if path.stat().st_size > self.max_document_bytes:
                     raise DocumentLoadError(
                         f"Document exceeds the configured size limit: {relative_path}"
                     )
-                text = self._read_text(path)
-            except (OSError, UnicodeDecodeError, PdfReadError) as exc:
-                raise DocumentLoadError(
-                    f"Unable to read corpus document: {relative_path}"
-                ) from exc
+                text = self._read_text(
+                    path,
+                    max_uncompressed_bytes=min(
+                        self.max_document_bytes * 20,
+                        100 * 1024 * 1024,
+                    ),
+                )
+            except (
+                OSError,
+                UnicodeDecodeError,
+                PdfReadError,
+                BadZipFile,
+                InvalidXmlError,
+                PackageNotFoundError,
+                XMLSyntaxError,
+                KeyError,
+                ValueError,
+            ) as exc:
+                raise DocumentLoadError(f"Unable to read corpus document: {relative_path}") from exc
 
             if not text.strip():
                 continue
@@ -58,8 +81,22 @@ class DocumentLoader:
         return documents
 
     @staticmethod
-    def _read_text(path: Path) -> str:
+    def _read_text(path: Path, *, max_uncompressed_bytes: int = 100 * 1024 * 1024) -> str:
         if path.suffix.lower() == ".txt":
             return path.read_text(encoding="utf-8")
-        reader = PdfReader(str(path))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        if path.suffix.lower() == ".pdf":
+            reader = PdfReader(str(path))
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
+
+        with ZipFile(path) as archive:
+            if (
+                "word/document.xml" not in archive.namelist()
+                or sum(item.file_size for item in archive.infolist()) > max_uncompressed_bytes
+            ):
+                raise DocumentLoadError("The DOCX archive is invalid or too large to expand.")
+        document = Document(io.BytesIO(path.read_bytes()))
+        paragraphs = [paragraph.text for paragraph in document.paragraphs]
+        paragraphs.extend(
+            cell.text for table in document.tables for row in table.rows for cell in row.cells
+        )
+        return "\n".join(paragraphs)

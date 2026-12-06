@@ -77,6 +77,22 @@ class IngestResponse(BaseModel):
     corpus_version: str
 
 
+class IngestionJobResponse(BaseModel):
+    id: str
+    status: Literal["pending", "processing", "completed", "failed"]
+    progress: int = Field(ge=0, le=100)
+    attempt_count: int
+    max_attempts: int
+    next_attempt_at: str | None = None
+    documents_ingested: int | None = None
+    chunks_indexed: int | None = None
+    corpus_version: str | None = None
+    error_code: str | None = None
+    created_at: str
+    updated_at: str
+    completed_at: str | None = None
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "ready"]
 
@@ -88,6 +104,7 @@ class DocumentInfo(BaseModel):
     extension: str
     modified_at: str
     can_edit: bool = True
+    version: int = 1
 
 
 class DocumentListResponse(BaseModel):

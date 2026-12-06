@@ -13,7 +13,7 @@ focused tests pass.
 - [x] Phase 4 — Deterministic cost-aware routing, provider fallback, and explicitly estimated-vs-actual cost reporting.
 - [x] Phase 5 — Persistent observability and reproducible evaluation with a
   20-case starter dataset and JSON/Markdown reports.
-- [ ] Phase 6 — Asynchronous ingestion, progress, retry, duplicate detection,
+- [x] Phase 6 — Asynchronous ingestion, progress, retry, duplicate detection,
   versioning, and vector cleanup.
 - [ ] Phase 7 — Frontend retrieval controls, ingestion status, source previews,
   and analytics visualizations backed by real events.
@@ -27,8 +27,9 @@ focused tests pass.
 
 - Retrieval: add metadata filters once document metadata has a validated,
   tenant-scoped schema; BM25 currently scans the allowed Qdrant payloads.
-- Documents: detect duplicate content and track per-document versions. Current
-  corpus hashing invalidates cache/index state but is not document versioning.
+- Documents: upload-time byte-identical duplicate detection and per-document
+  versions are implemented. External filesystem edits are not represented in
+  the document-generation snapshot and require an explicit reindex.
 - Cache: add cache-entry eviction/compaction for expired exact-match records;
   document freshness is currently validated through application-triggered
   corpus invalidation/reindexing. External filesystem edits are not detected
@@ -48,8 +49,15 @@ focused tests pass.
   Add independently authored, representative datasets before using results to
   compare production models; these scores do not establish factuality or
   faithfulness.
-- Ingestion: move parsing/embedding/indexing out of the request path; expose
-  queued/processing/completed/failed status, progress, retry, and cleanup.
+- Ingestion: tenant-scoped jobs use database compare-and-set claims, per-claim
+  leases, heartbeats, bounded retries, stale-job recovery, active-job
+  coalescing, and one follow-up pass when a document generation changes during
+  processing. Deterministic Qdrant upserts make retries idempotent and older
+  points are cleaned after replacement. The API process runs the worker; add an
+  external distributed queue and job-retention policy before multi-instance
+  production operation. Database job state and vector writes are not
+  transactional, and filesystem edits outside the API are not generation
+  tracked.
 - Frontend: add source previews, feedback, streaming if supported by the API,
   and richer analytics. Existing chats are in-tab and current metrics are
   summaries, not time-series graphs.
@@ -59,6 +67,38 @@ focused tests pass.
 - Documentation: add deployment instructions, measured evaluation results,
   screenshots, and a deployment roadmap after their corresponding features
   exist.
+
+## Phase 6 implementation and validation
+
+- Added persistent tenant-scoped ingestion jobs with status and stage progress.
+  Claims, heartbeats, progress, retries, completions, and stale recovery are
+  conditional on the current job lease. A partial unique index limits each
+  tenant to one active job; duplicate requests coalesce and changed document
+  generations request a follow-up pass. Retries use bounded exponential
+  backoff, and failed jobs can be retried by ADMIN/EDITOR users.
+- Upload and corpus re-index actions in the React client queue jobs and poll
+  status. The existing synchronous `/api/v1/ingest` endpoint remains available
+  for compatibility.
+- Added DOCX upload validation and text extraction alongside TXT/PDF, exact
+  uploaded-byte duplicate detection per tenant, and per-document version
+  increments when replacing content. Qdrant corpus upserts publish the new
+  version before removing points from older versions.
+- The durable job metadata is stored in the existing application database.
+  The worker shares the API process lifecycle; this is not a distributed task
+  service. Embedded local Qdrant remains single-process only. A crash between
+  vector upsert and old-version cleanup can leave stale points until recovery
+  replays the idempotent upsert. The latest indexed generation is selected
+  after restart, so older points are not searched while cleanup is pending. Job
+  retention and external filesystem change detection remain unimplemented.
+- Validation:
+  - Full backend suite — 74 passed; focused ingestion/recovery/tenant/vector
+    tests — 20 passed.
+  - Ruff lint and changed-file format checks — passed.
+  - Frontend tests — 7 passed; TypeScript check and production build — passed.
+  - Frontend lint — passed with the existing `react(set-state-in-effect)`
+    warning in `frontend/src/App.tsx`.
+  - Alembic upgrade to head and cleanup of duplicate active jobs — verified on
+    temporary SQLite databases; no persistent local database was changed.
 
 ## Completed Phase 2 details
 

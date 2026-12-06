@@ -7,6 +7,7 @@ export interface DocumentInfo {
   extension: string
   modified_at: string
   can_edit?: boolean
+  version?: number
 }
 
 export interface AuthUser {
@@ -59,6 +60,22 @@ export interface IngestResponse {
   documents_ingested: number
   chunks_indexed: number
   corpus_version: string
+}
+
+export interface IngestionJob {
+  id: string
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  progress: number
+  attempt_count: number
+  max_attempts: number
+  next_attempt_at: string | null
+  documents_ingested: number | null
+  chunks_indexed: number | null
+  corpus_version: string | null
+  error_code: string | null
+  created_at: string
+  updated_at: string
+  completed_at: string | null
 }
 
 export interface Citation {
@@ -388,6 +405,23 @@ export const ragApi = {
   },
   async ingestDocuments(): Promise<IngestResponse> {
     return (await client.post<IngestResponse>('/api/v1/ingest')).data
+  },
+  async createIngestionJob(): Promise<IngestionJob> {
+    return (await client.post<IngestionJob>('/api/v1/ingestion-jobs')).data
+  },
+  async getIngestionJob(jobId: string): Promise<IngestionJob> {
+    return (
+      await client.get<IngestionJob>(
+        `/api/v1/ingestion-jobs/${encodeURIComponent(jobId)}`,
+      )
+    ).data
+  },
+  async retryIngestionJob(jobId: string): Promise<IngestionJob> {
+    return (
+      await client.post<IngestionJob>(
+        `/api/v1/ingestion-jobs/${encodeURIComponent(jobId)}/retry`,
+      )
+    ).data
   },
   async ask(query: string): Promise<AskResponse> {
     return (

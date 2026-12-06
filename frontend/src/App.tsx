@@ -36,7 +36,7 @@ import type {
   DocumentPermission,
   DocumentInfo,
   DocumentListResponse,
-  IngestResponse,
+  IngestionJob,
   MetricsSummary,
   SystemSettings,
   UserCreateInput,
@@ -110,6 +110,7 @@ function Workspace({
   const [reindexing, setReindexing] = useState(false)
   const [reindexMessage, setReindexMessage] = useState<string | null>(null)
   const [reindexError, setReindexError] = useState<string | null>(null)
+  const [ingestionJob, setIngestionJob] = useState<IngestionJob | null>(null)
   const [query, setQuery] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [asking, setAsking] = useState(false)
@@ -237,35 +238,55 @@ function Workspace({
   }
 
   async function handleUpload(file: File) {
+    let uploadSaved = false
     setUploading(true)
     setUploadProgress(0)
     setUploadMessage(null)
     setUploadError(null)
+    setIngestionJob(null)
     setDeleteMessage(null)
     setDeleteError(null)
 
     try {
       const uploaded = await ragApi.uploadDocument(file, setUploadProgress)
+      uploadSaved = true
       recordActivity('Document uploaded', uploaded.filename, 'upload')
-      setUploadMessage(`${uploaded.filename} uploaded. Indexing the corpus now…`)
-
-      try {
-        const ingest: IngestResponse = await ragApi.ingestDocuments()
-        setUploadMessage(
-          `${uploaded.filename} uploaded. Indexed ${formatNumber(ingest.documents_ingested)} documents and ${formatNumber(ingest.chunks_indexed)} chunks.`,
-        )
-      } catch (error) {
-        setUploadError(
-          `The file was uploaded, but indexing did not finish: ${getApiErrorMessage(error)}`,
-        )
-      }
+      setUploadMessage(`${uploaded.filename} uploaded. Queuing tenant corpus indexing…`)
+      setUploading(false)
+      setReindexing(true)
+      const completedJob = await startIngestionJob()
+      setUploadMessage(
+        `${uploaded.filename} uploaded. Indexed ${formatNumber(completedJob.documents_ingested ?? 0)} documents and ${formatNumber(completedJob.chunks_indexed ?? 0)} chunks.`,
+      )
     } catch (error) {
-      setUploadError(getApiErrorMessage(error))
+      setUploadError(
+        uploadSaved
+          ? `The file was uploaded, but ingestion could not be confirmed: ${getApiErrorMessage(error)}`
+          : getApiErrorMessage(error),
+      )
     } finally {
       setUploadProgress(null)
-      await refreshDashboard()
       setUploading(false)
+      setReindexing(false)
+      await refreshDashboard()
     }
+  }
+
+  async function startIngestionJob(jobId?: string): Promise<IngestionJob> {
+    let job = jobId
+      ? await ragApi.retryIngestionJob(jobId)
+      : await ragApi.createIngestionJob()
+    setIngestionJob(job)
+    while (job.status === 'pending' || job.status === 'processing') {
+      await new Promise((resolve) => window.setTimeout(resolve, 750))
+      job = await ragApi.getIngestionJob(job.id)
+      setIngestionJob(job)
+    }
+    if (job.status === 'failed') {
+      throw new Error(`Ingestion failed after ${job.attempt_count} attempts (${job.error_code ?? 'unknown error'}).`)
+    }
+    await refreshDashboard()
+    return job
   }
 
   async function handleRoleChange(userId: string, role: AuthUser['role']) {
@@ -294,9 +315,9 @@ function Workspace({
   }
 
   function requestUpload(file: File) {
-    if (!/\.(txt|pdf)$/i.test(file.name)) {
+    if (!/\.(txt|pdf|docx)$/i.test(file.name)) {
       setUploadMessage(null)
-      setUploadError('Unsupported file format. Choose a PDF or TXT file.')
+      setUploadError('Unsupported file format. Choose a PDF, DOCX, or TXT file.')
       return
     }
     const alreadyExists = documents?.documents.some(
@@ -336,16 +357,30 @@ function Workspace({
     setReindexing(true)
     setReindexMessage(null)
     setReindexError(null)
+    setIngestionJob(null)
     try {
-      const result = await ragApi.ingestDocuments()
+      const result = await startIngestionJob()
       setReindexMessage(
-        `Indexed ${formatNumber(result.documents_ingested)} documents and ${formatNumber(result.chunks_indexed)} chunks.`,
+        `Indexed ${formatNumber(result.documents_ingested ?? 0)} documents and ${formatNumber(result.chunks_indexed ?? 0)} chunks.`,
       )
       await refreshDashboard()
     } catch (error) {
       setReindexError(getApiErrorMessage(error))
     } finally {
       setReindexing(false)
+    }
+  }
+
+  async function handleRetryIngestion(jobId: string) {
+    setReindexing(true)
+    setUploadError(null)
+    try {
+      await startIngestionJob(jobId)
+    } catch (error) {
+      setUploadError(getApiErrorMessage(error))
+    } finally {
+      setReindexing(false)
+      await refreshDashboard()
     }
   }
 
@@ -753,10 +788,12 @@ function Workspace({
                 deleteError={deleteError}
                 deletingFilename={deletingFilename}
                 reindexing={reindexing}
+                ingestionJob={ingestionJob}
                 onRefresh={() => void refreshDashboard()}
                 onUpload={requestUpload}
                 onDelete={(document) => void handleDelete(document)}
                 onReindex={() => void handleReindex()}
+                onRetryIngestion={(jobId) => void handleRetryIngestion(jobId)}
               />
               {reindexMessage && <div className="notice notice--success" role="status">{reindexMessage}</div>}
               {reindexError && <div className="notice notice--error" role="alert">{reindexError}</div>}

@@ -7,8 +7,13 @@ import uuid
 from pathlib import Path, PureWindowsPath
 from time import perf_counter
 from typing import Annotated
+from zipfile import BadZipFile, ZipFile
 
+from docx import Document as WordDocument
+from docx.opc.exceptions import PackageNotFoundError
+from docx.oxml.exceptions import InvalidXmlError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from lxml.etree import XMLSyntaxError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from qdrant_client.http.exceptions import (
@@ -16,13 +21,14 @@ from qdrant_client.http.exceptions import (
     ResponseHandlingException,
     UnexpectedResponse,
 )
-from sqlalchemy import select
+from sqlalchemy import case, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
 from backend.app.api.dependencies import AuthContext, CurrentUser, DatabaseSession
 from backend.app.core.config import Settings
-from backend.app.models.auth import DocumentPermission, DocumentRecord, UserRole
+from backend.app.models.auth import DocumentPermission, DocumentRecord, IngestionJob, UserRole
 from backend.app.schemas.api import (
     AskRequest,
     AskResponse,
@@ -37,6 +43,7 @@ from backend.app.schemas.api import (
     EvaluationRunRequest,
     EvaluationRunsResponse,
     HealthResponse,
+    IngestionJobResponse,
     IngestResponse,
     MetricsSummaryResponse,
     RoutingStatusResponse,
@@ -61,6 +68,10 @@ from backend.app.services.document_permissions import (
 )
 from backend.app.services.evaluation import DatasetRegistry, EvaluationRunner
 from backend.app.services.evaluation_store import EvaluationStore
+from backend.app.services.ingestion_worker import (
+    document_generation_for_tenant,
+    new_ingestion_job,
+)
 from backend.app.services.metrics_store import MetricsStore
 from backend.app.services.rag_service import RagService
 
@@ -136,6 +147,89 @@ def _optional_int(value: object) -> int | None:
 
 def _optional_str(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _ingestion_job_response(job: IngestionJob) -> IngestionJobResponse:
+    return IngestionJobResponse(
+        id=job.id,
+        status=job.status,
+        progress=job.progress,
+        attempt_count=job.attempt_count,
+        max_attempts=job.max_attempts,
+        next_attempt_at=job.next_attempt_at.isoformat() if job.next_attempt_at else None,
+        documents_ingested=job.documents_ingested,
+        chunks_indexed=job.chunks_indexed,
+        corpus_version=job.corpus_version,
+        error_code=job.error_code,
+        created_at=job.created_at.isoformat(),
+        updated_at=job.updated_at.isoformat(),
+        completed_at=job.completed_at.isoformat() if job.completed_at else None,
+    )
+
+
+def _active_ingestion_job(db: Session, tenant_id: str) -> IngestionJob | None:
+    return db.scalar(
+        select(IngestionJob)
+        .where(
+            IngestionJob.tenant_id == tenant_id,
+            IngestionJob.status.in_(("pending", "processing")),
+        )
+        .order_by(IngestionJob.created_at, IngestionJob.id)
+        .limit(1)
+    )
+
+
+def _coalesce_active_ingestion_job(
+    db: Session,
+    tenant_id: str,
+    requested_generation: str,
+) -> IngestionJob | None:
+    for _ in range(3):
+        job = _active_ingestion_job(db, tenant_id)
+        if job is None or job.requested_generation == requested_generation:
+            return job
+
+        now = datetime.datetime.now(datetime.UTC)
+        result = db.execute(
+            update(IngestionJob)
+            .where(
+                IngestionJob.id == job.id,
+                IngestionJob.tenant_id == tenant_id,
+                IngestionJob.status.in_(("pending", "processing")),
+            )
+            .values(
+                requested_generation=requested_generation,
+                rerun_requested=case(
+                    (IngestionJob.status == "processing", True),
+                    else_=False,
+                ),
+                updated_at=now,
+            )
+        )
+        if result.rowcount == 1:
+            db.commit()
+            db.refresh(job)
+            return job
+
+        db.rollback()
+    raise HTTPException(status_code=409, detail="The ingestion queue changed; retry the request.")
+
+
+def _log_ingestion_request(event: str, job: IngestionJob) -> None:
+    tenant_fingerprint = hashlib.sha256(job.tenant_id.encode("utf-8")).hexdigest()[:12]
+    logger.info(
+        "event=%s job_id=%s tenant_fingerprint=%s status=%s",
+        event,
+        job.id,
+        tenant_fingerprint,
+        job.status,
+        extra={
+            "ingestion_event": event,
+            "ingestion_job_id": job.id,
+            "ingestion_tenant_fingerprint": tenant_fingerprint,
+            "ingestion_status": job.status,
+        },
+    )
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -214,6 +308,162 @@ def ingest_documents(
         chunks_indexed=chunk_count,
         corpus_version=corpus_version,
     )
+
+
+@router.post(
+    "/api/v1/ingestion-jobs",
+    response_model=IngestionJobResponse,
+    status_code=202,
+)
+def create_ingestion_job(
+    request: Request,
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    db: DatabaseSession,
+) -> IngestionJobResponse:
+    _require_role(tenant, UserRole.ADMIN, UserRole.EDITOR)
+    ingestion_worker = getattr(request.app.state, "ingestion_worker", None)
+    if ingestion_worker is None or not ingestion_worker.is_running:
+        raise HTTPException(status_code=503, detail="Document processing is not ready.")
+    requested_generation = document_generation_for_tenant(db, tenant.tenant_id)
+    existing = _coalesce_active_ingestion_job(db, tenant.tenant_id, requested_generation)
+    if existing is not None:
+        _log_ingestion_request("ingestion.job.coalesced", existing)
+        return _ingestion_job_response(existing)
+
+    for attempt in range(2):
+        job = new_ingestion_job(
+            tenant.tenant_id,
+            None if tenant.legacy else tenant.user_id,
+            requested_generation=requested_generation,
+        )
+        db.add(job)
+        record_audit(
+            db,
+            "document.ingestion_queued",
+            actor_user_id=None if tenant.legacy else tenant.user_id,
+            tenant_id=tenant.tenant_id,
+            resource_type="ingestion_job",
+            resource_id=job.id,
+        )
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = _coalesce_active_ingestion_job(db, tenant.tenant_id, requested_generation)
+            if existing is not None:
+                _log_ingestion_request("ingestion.job.coalesced", existing)
+                return _ingestion_job_response(existing)
+            if attempt == 1:
+                raise
+        else:
+            db.refresh(job)
+            _log_ingestion_request("ingestion.job.queued", job)
+            return _ingestion_job_response(job)
+
+    raise HTTPException(status_code=409, detail="The ingestion queue changed; retry the request.")
+
+
+@router.get(
+    "/api/v1/ingestion-jobs",
+    response_model=list[IngestionJobResponse],
+)
+def list_ingestion_jobs(
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    db: DatabaseSession,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[IngestionJobResponse]:
+    jobs = db.scalars(
+        select(IngestionJob)
+        .where(IngestionJob.tenant_id == tenant.tenant_id)
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(limit)
+    ).all()
+    return [_ingestion_job_response(job) for job in jobs]
+
+
+@router.get(
+    "/api/v1/ingestion-jobs/{job_id}",
+    response_model=IngestionJobResponse,
+)
+def get_ingestion_job(
+    job_id: str,
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    db: DatabaseSession,
+) -> IngestionJobResponse:
+    job = db.scalar(
+        select(IngestionJob).where(
+            IngestionJob.id == job_id,
+            IngestionJob.tenant_id == tenant.tenant_id,
+        )
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Ingestion job was not found.")
+    return _ingestion_job_response(job)
+
+
+@router.post(
+    "/api/v1/ingestion-jobs/{job_id}/retry",
+    response_model=IngestionJobResponse,
+)
+def retry_ingestion_job(
+    job_id: str,
+    tenant: Annotated[AuthContext, Depends(get_tenant)],
+    db: DatabaseSession,
+) -> IngestionJobResponse:
+    _require_role(tenant, UserRole.ADMIN, UserRole.EDITOR)
+    job = db.scalar(
+        select(IngestionJob).where(
+            IngestionJob.id == job_id,
+            IngestionJob.tenant_id == tenant.tenant_id,
+        )
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Ingestion job was not found.")
+    now = datetime.datetime.now(datetime.UTC)
+    try:
+        result = db.execute(
+            update(IngestionJob)
+            .where(
+                IngestionJob.id == job_id,
+                IngestionJob.tenant_id == tenant.tenant_id,
+                IngestionJob.status == "failed",
+            )
+            .values(
+                status="pending",
+                progress=0,
+                attempt_count=0,
+                lease_id=None,
+                requested_generation=document_generation_for_tenant(db, tenant.tenant_id),
+                rerun_requested=False,
+                next_attempt_at=None,
+                error_code=None,
+                completed_at=None,
+                updated_at=now,
+            )
+        )
+        if result.rowcount != 1:
+            db.rollback()
+            raise HTTPException(
+                status_code=409, detail="Only failed ingestion jobs can be retried."
+            )
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Another ingestion job is already active for this tenant.",
+        ) from exc
+    record_audit(
+        db,
+        "document.ingestion_retried",
+        actor_user_id=None if tenant.legacy else tenant.user_id,
+        tenant_id=tenant.tenant_id,
+        resource_type="ingestion_job",
+        resource_id=job.id,
+    )
+    db.commit()
+    db.refresh(job)
+    _log_ingestion_request("ingestion.job.retried", job)
+    return _ingestion_job_response(job)
 
 
 @router.post("/api/v1/ask", response_model=AskResponse)
@@ -334,11 +584,12 @@ def list_documents(
             relative_path = file_path.relative_to(doc_dir).as_posix()
             if (
                 file_path.is_file()
-                and file_path.suffix.lower() in {".txt", ".pdf"}
+                and file_path.suffix.lower() in {".txt", ".pdf", ".docx"}
                 and (allowed_paths is None or relative_path in allowed_paths)
             ):
                 stat = file_path.stat()
                 modified = datetime.datetime.fromtimestamp(stat.st_mtime, tz=datetime.UTC)
+                record = get_document_record(db, tenant.tenant_id, relative_path)
                 docs.append(
                     DocumentInfo(
                         name=file_path.name,
@@ -347,6 +598,7 @@ def list_documents(
                         extension=file_path.suffix.lower(),
                         modified_at=modified.strftime("%Y-%m-%d %H:%M:%S UTC"),
                         can_edit=can_edit_document(db, tenant, relative_path),
+                        version=record.version if record is not None else 1,
                     )
                 )
     return DocumentListResponse(documents=docs, total_count=len(docs), corpus_dir=str(doc_dir))
@@ -388,10 +640,10 @@ async def _persist_document(
     if not _is_safe_filename(filename):
         raise HTTPException(status_code=400, detail="A safe document filename is required.")
     suffix = Path(filename).suffix.lower()
-    if suffix not in {".txt", ".pdf"}:
+    if suffix not in {".txt", ".pdf", ".docx"}:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported file format. Only .txt and .pdf files are accepted.",
+            detail="Unsupported file format. Only .txt, .pdf, and .docx files are accepted.",
         )
 
     content = bytearray()
@@ -415,13 +667,36 @@ async def _persist_document(
             raise HTTPException(
                 status_code=400, detail="TXT files must use UTF-8 encoding."
             ) from exc
-    else:
+    elif suffix == ".pdf":
         try:
             if not PdfReader(io.BytesIO(content), strict=True).pages:
                 raise HTTPException(status_code=400, detail="The uploaded PDF has no pages.")
         except (PdfReadError, ValueError) as exc:
             raise HTTPException(
                 status_code=400, detail="The uploaded PDF file is malformed."
+            ) from exc
+    else:
+        try:
+            with ZipFile(io.BytesIO(content)) as archive:
+                expanded_size = sum(item.file_size for item in archive.infolist())
+                if "word/document.xml" not in archive.namelist() or expanded_size > min(
+                    settings.max_document_bytes * 20, 100 * 1024 * 1024
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="The uploaded DOCX file is malformed or expands beyond the limit.",
+                    )
+            WordDocument(io.BytesIO(content))
+        except (
+            BadZipFile,
+            InvalidXmlError,
+            KeyError,
+            PackageNotFoundError,
+            XMLSyntaxError,
+            ValueError,
+        ) as exc:
+            raise HTTPException(
+                status_code=400, detail="The uploaded DOCX file is malformed."
             ) from exc
 
     with service.tenant_corpus_lock(tenant.tenant_id):
@@ -438,6 +713,19 @@ async def _persist_document(
                 status_code=403,
                 detail="You do not have edit access to this document.",
             )
+        content_hash = hashlib.sha256(content).hexdigest()
+        duplicate = db.scalar(
+            select(DocumentRecord.id).where(
+                DocumentRecord.tenant_id == tenant.tenant_id,
+                DocumentRecord.content_hash == content_hash,
+                DocumentRecord.source_path != filename,
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A document with identical content already exists in this tenant.",
+            )
         temporary_path = doc_dir / f".upload-{uuid.uuid4().hex}.tmp"
         try:
             temporary_path.write_bytes(content)
@@ -450,7 +738,13 @@ async def _persist_document(
             if temporary_path.exists():
                 temporary_path.unlink()
 
-        record_document_owner(db, tenant.tenant_id, filename, tenant.user_id)
+        record_document_owner(
+            db,
+            tenant.tenant_id,
+            filename,
+            tenant.user_id,
+            content_hash=content_hash,
+        )
         record_audit(
             db,
             "document.uploaded",

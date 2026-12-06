@@ -19,6 +19,7 @@ from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader
 from backend.app.services.embeddings import SentenceTransformerEmbedder
 from backend.app.services.evaluation_store import EvaluationStore
+from backend.app.services.ingestion_worker import IngestionWorker
 from backend.app.services.metrics_store import MetricsStore
 from backend.app.services.model_router import ModelRouter
 from backend.app.services.rag_service import RagService
@@ -193,6 +194,7 @@ def create_app(
                     "auth_documents",
                     "auth_document_permissions",
                     "auth_audit_events",
+                    "ingestion_jobs",
                 }
                 missing_tables = required_auth_tables - set(inspect(engine).get_table_names())
                 if missing_tables:
@@ -202,8 +204,17 @@ def create_app(
             app.state.rate_limiter = TenantRateLimiter(app_settings.RATE_LIMIT_REQUESTS_PER_MINUTE)
             app.state.auth_rate_limiter = TenantRateLimiter(10)
             app.state.rag_service = service or build_rag_service(app_settings, metrics_store)
+            ingestion_worker = IngestionWorker(
+                app.state.db_session_factory,
+                app.state.rag_service,
+            )
+            app.state.ingestion_worker = ingestion_worker
+            ingestion_worker.start()
             yield
         finally:
+            ingestion_worker = getattr(app.state, "ingestion_worker", None)
+            if ingestion_worker is not None:
+                ingestion_worker.stop()
             evaluation_store = getattr(app.state, "evaluation_store", None)
             if evaluation_store is not None:
                 evaluation_store.close()
