@@ -14,18 +14,20 @@ A local-first Retrieval-Augmented Generation (RAG) application that lets users u
 - **Workspace dashboard:** React UI for chat, document management, settings, readiness, cache and metrics.
 - **Local-first setup:** Embedded Qdrant is used by default; no separate Qdrant server is needed for local development.
 
+
+
 ## How it works
 
 1. Upload a document.
-2. The app parses the file and splits it into overlapping chunks.
-3. Sentence Transformers generate embeddings; chunks are indexed in Qdrant.
-4. When a question arrives, the app checks the semantic cache within the current tenant/corpus/permission scope.
-5. If no suitable cache entry is found, dense vector and BM25 keyword retrieval run with tenant, corpus-version, and allowed-document filters. Reciprocal Rank Fusion combines the ranked lists; an optional local cross-encoder can rerank the candidates.
-6. A deterministic router chooses the economy, standard, or premium model from
+3. The app parses the file and splits it into overlapping chunks.
+4. Sentence Transformers generate embeddings; chunks are indexed in Qdrant.
+5. When a question arrives, the app checks the semantic cache within the current tenant/corpus/permission scope.
+6. If no suitable cache entry is found, dense vector and BM25 keyword retrieval run with tenant, corpus-version, and allowed-document filters. Reciprocal Rank Fusion combines the ranked lists; an optional local cross-encoder can rerank the candidates.
+7. A deterministic router chooses the economy, standard, or premium model from
    task/query intent and retrieval confidence; it falls back within the
    configured maximum tier if a provider is unavailable or fails.
-7. The answer provider generates an answer from eligible passages and returns citations.
-8. The answer, citations, routing metadata, and known usage metrics are
+8. The answer provider generates an answer from eligible passages and returns citations.
+9. The answer, citations, routing metadata, and known usage metrics are
    returned; eligible answers can be cached.
 
 ## Architecture
