@@ -1,575 +1,1023 @@
 # Semantic Cache & Cost-Aware RAG Engine
 
-A local-first Retrieval-Augmented Generation (RAG) application that lets users upload documents, ask questions grounded in their content, and reuse semantically similar answers through a tenant-aware cache. Built with **FastAPI**, **React + TypeScript**, **Qdrant**, and **Sentence Transformers**.
+A local-first Retrieval-Augmented Generation (RAG) application that enables users to upload documents, ask questions grounded in their content, and reuse semantically similar answers through a tenant-aware semantic cache.
 
-> **Status:** Learning and portfolio prototype for local development. It is not production-ready or security-certified.
-## Highlights
+Built with **FastAPI, React, TypeScript, Qdrant, and Sentence Transformers**.
 
-- **Document-based Q&A:** Upload UTF-8 TXT, parseable PDF, and DOCX documents, chunk them, embed them, and retrieve relevant passages.
-- **Background ingestion:** Durable tenant-scoped jobs expose progress, retry transient failures with bounded exponential backoff, recover stale processing jobs on startup, and support manual retry.
-- **Semantic answer cache:** Reuses eligible previous answers based on similarity, expiry, tenant/corpus context, and permission scope.
-- **Cost-aware provider routing:** Local extractive answering by default, with optional provider adapters and confidence-based escalation.
-- **Citations & retrieval signals:** Responses include status, citations, retrieval scores, and cache information.
-- **Tenant-aware access control:** Built-in authentication, tenant roles, document grants, and scoped retrieval/cache operations.
-- **Workspace dashboard:** React UI for chat, document management, settings, readiness, cache and metrics.
-- **Local-first setup:** Embedded Qdrant is used by default; no separate Qdrant server is needed for local development.
+> **Project Status:** Learning and portfolio prototype for local development. Not production-ready or security-certified.
 
+---
 
+## Table of Contents
 
-## How it works
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [How It Works](#how-it-works)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Getting Started](#getting-started)
+- [API Reference](#api-reference)
+- [Advanced Retrieval Intelligence](#advanced-retrieval-intelligence)
+- [Background Ingestion](#background-ingestion)
+- [Semantic Caching](#semantic-caching)
+- [Model Routing and Cost Management](#model-routing-and-cost-management)
+- [Evaluation Framework](#evaluation-framework)
+- [Benchmark Results](#benchmark-results)
+- [Roles and Permissions](#roles-and-permissions)
+- [Configuration](#configuration)
+- [Security Considerations](#security-considerations)
+- [Testing](#testing)
+- [Known Limitations](#known-limitations)
+- [Roadmap](#roadmap)
+- [License](#license)
 
-1. Upload a document.
-3. The app parses the file and splits it into overlapping chunks.
-4. Sentence Transformers generate embeddings; chunks are indexed in Qdrant.
-5. When a question arrives, the app checks the semantic cache within the current tenant/corpus/permission scope.
-6. If no suitable cache entry is found, dense vector and BM25 keyword retrieval run with tenant, corpus-version, and allowed-document filters. Reciprocal Rank Fusion combines the ranked lists; an optional local cross-encoder can rerank the candidates.
-7. A deterministic router chooses the economy, standard, or premium model from
-   task/query intent and retrieval confidence; it falls back within the
-   configured maximum tier if a provider is unavailable or fails.
-8. The answer provider generates an answer from eligible passages and returns citations.
-9. The answer, citations, routing metadata, and known usage metrics are
-   returned; eligible answers can be cached.
+---
 
-## Architecture
+## Overview
+
+The Semantic Cache & Cost-Aware RAG Engine is designed to improve document-based question answering through intelligent retrieval, semantic caching, and deterministic model routing.
+
+The application combines dense vector retrieval with BM25 keyword search, Reciprocal Rank Fusion (RRF), and optional cross-encoder reranking.
+
+It also introduces tenant-aware authentication, document-level permissions, persistent background ingestion, and an isolated evaluation framework.
+
+The system prioritizes local execution and supports optional external LLM providers.
+
+## Key Features
+
+- **Document-Based Question Answering:** Upload TXT, PDF, and DOCX documents and ask questions based on their content.
+- **Hybrid Retrieval:** Combines dense vector search and BM25 keyword retrieval.
+- **Semantic Answer Caching:** Reuses eligible answers based on semantic similarity, expiration, tenant, corpus, and permission scope.
+- **Cost-Aware Model Routing:** Selects economy, standard, or premium models using deterministic routing policies.
+- **Background Ingestion:** Supports persistent jobs, progress tracking, retries, and stale-job recovery.
+- **Advanced Retrieval Intelligence:** Optional query rewriting, multi-query retrieval, adaptive retrieval depth, and contextual compression.
+- **Tenant-Aware Authentication:** Includes authentication, tenant roles, and document-level permissions.
+- **Citation Support:** Returns citations, retrieval scores, cache information, and routing metadata.
+- **Evaluation Framework:** Measures retrieval quality, answer-related heuristics, latency, and cache behavior.
+- **Workspace Dashboard:** Provides document management, chat, settings, readiness, cache statistics, and metrics.
+- **Local-First Architecture:** Uses embedded Qdrant by default without requiring a separate vector database server.
+
+---
+
+## How It Works
+
+1. Upload a document through the React dashboard.
+2. The backend validates and stores the uploaded document.
+3. The ingestion pipeline parses the document and splits it into overlapping chunks.
+4. Sentence Transformers generate embeddings for the document chunks.
+5. The embeddings are indexed in Qdrant.
+6. When a question arrives, the system checks the semantic cache within the current tenant, corpus, and permission scope.
+7. If no suitable cache entry exists, dense retrieval and BM25 keyword retrieval run with tenant, corpus-version, and document-permission filters.
+8. Reciprocal Rank Fusion combines the ranked retrieval results. An optional local cross-encoder can rerank candidates.
+9. A deterministic model router selects the appropriate economy, standard, or premium tier.
+10. The configured answer provider generates a response using eligible retrieved passages.
+11. The response includes citations, routing information, retrieval signals, and available usage metrics.
+12. Eligible answers can be stored in the semantic cache for future reuse.
+
+---
+
+## System Architecture
 
 ```text
-React + TypeScript (Vite)
-        |
-        | /api, /auth, /health, /ready
-        v
-FastAPI backend
-  ├── Authentication, sessions, tenant roles & document permissions
-  ├── Validated TXT/PDF/DOCX documents, per-document content hashes and versions
-  ├── Persistent tenant-scoped ingestion jobs and background processing
-  ├── Sentence Transformers embeddings
-  ├── Qdrant dense retrieval + BM25 / reciprocal-rank fusion
-  ├── Optional local cross-encoder reranker
-  ├── Qdrant semantic cache
-  ├── Deterministic economy/standard/premium model router and bounded fallback
-  ├── Local extractive answerer / optional OpenAI, Groq, Gemini, Ollama adapters
-  └── SQLite bounded request metrics
+                  React + TypeScript
+                         |
+                         | API Requests
+                         v
+                  FastAPI Backend
+                         |
+       +-----------------+------------------+
+       |                 |                  |
+       v                 v                  v
+ Authentication     Document          Background
+ & Permissions      Processing         Ingestion
+       |                 |                  |
+       +-----------------+------------------+
+                         |
+                         v
+                 Sentence Transformers
+                         |
+                         v
+                    Qdrant
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+        Dense Retrieval          Semantic Cache
+             |
+             v
+        BM25 Retrieval
+             |
+             v
+      Reciprocal Rank Fusion
+             |
+             v
+      Optional Cross-Encoder
+             |
+             v
+       Deterministic Router
+             |
+       +-----+------+------+
+       |            |      |
+       v            v      v
+     Economy     Standard Premium
+       |            |      |
+       +------------+------+
+                    |
+                    v
+              Answer Provider
+                    |
+                    v
+             Answer + Citations
+```
 
-Evaluation requests use a separate path and persistence store:
+### Evaluation Architecture
+
+Evaluation requests use a separate execution path and persistence store.
 
 ```text
-Admin → validated local dataset → temporary Qdrant corpus/cache → measured metrics
-                                      └── isolated SQLite evaluation history
-```
+Admin
+  |
+  v
+Validated Local Dataset
+  |
+  v
+Temporary Qdrant Corpus and Cache
+  |
+  v
+Evaluation Metrics
+  |
+  v
+Isolated SQLite Evaluation History
 ```
 
-## Tech stack
+---
+
+## Technology Stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | React, TypeScript, Vite |
-| API | FastAPI |
+| Backend API | FastAPI |
+| Programming Language | Python |
 | Embeddings | Sentence Transformers |
-| Vector database | Qdrant (embedded/local or remote) |
-| Cache | Semantic cache stored in Qdrant |
-| Authentication | Argon2 password hashing, JWT access cookies, rotating refresh sessions |
-| Database | SQLite for auth, ingestion jobs, bounded metrics, and evaluation history |
-| Tests | pytest, frontend tests, Ruff |
+| Vector Database | Qdrant |
+| Retrieval | Dense Retrieval, BM25, Reciprocal Rank Fusion |
+| Reranking | Sentence Transformers Cross-Encoder |
+| Semantic Cache | Qdrant |
+| Authentication | Argon2, JWT Access Cookies, Refresh Sessions |
+| Database | SQLite |
+| Testing | pytest, Frontend Tests, Ruff |
+| Development Tools | Git, GitHub, VS Code |
 
-## Getting started (Windows / PowerShell)
+### Supported LLM Providers
+
+- OpenAI
+- Groq
+- Google Gemini
+- Ollama
+- Local extractive answering through the mock provider
+
+External providers are optional. Remote API credentials must remain on the backend.
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
 - Python 3.12+
 - Node.js and npm compatible with the Vite version
-- Internet access on first run to download the embedding model
+- Git
+- Internet access on the first run to download the embedding model
 
-### 1. Backend setup
+### 1. Clone the Repository
 
-From the repository root:
+```powershell
+git clone https://github.com/divya234-hue/Semantic-Cache-Cost-Aware-RAG-Engine.git
+
+cd Semantic-Cache-Cost-Aware-RAG-Engine
+```
+
+### 2. Backend Setup
+
+Create and activate a virtual environment.
 
 ```powershell
 Copy-Item .env.example .env
+
 py -3.12 -m venv .venv
+
 .\.venv\Scripts\Activate.ps1
+```
+
+Install dependencies.
+
+```powershell
 python -m pip install --upgrade pip
+
 python -m pip install -e ".[dev]"
 ```
 
-Generate a secret key:
+### 3. Configure Authentication
+
+Generate a secure secret key.
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Set the generated value as `AUTH_SECRET_KEY` in your local `.env` file. Keep that file private and never commit it.
+Add the generated value to `.env`:
 
-Apply the database migration:
+```env
+AUTH_SECRET_KEY=your_generated_secret_key
+```
+
+Keep your `.env` file private. Never commit credentials or secret keys to GitHub.
+
+### 4. Apply Database Migrations
 
 ```powershell
 alembic upgrade head
 ```
 
-Start the API server on loopback:
+### 5. Start the Backend
 
 ```powershell
 uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Frontend setup
+Backend API documentation:
 
-Open another terminal:
+http://127.0.0.1:8000/docs
+
+### 6. Frontend Setup
+
+Open another terminal.
 
 ```powershell
 cd frontend
+
 npm ci
+
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically http://localhost:5173). Register to create a tenant and its initial ADMIN account, then sign in.
+Open the local URL printed by Vite, typically:
 
-### 3. Try it
+http://localhost:5173
 
-1. Upload a small TXT or parseable PDF from the Documents view.
-2. Let ingestion finish.
-3. Ask a question that can be answered from the uploaded document.
-4. Review the response, citations, retrieval scores, provider, cache status, and metrics.
-5. Ask a similar question again to see whether it qualifies for a cache hit.
+Register to create a tenant and its initial ADMIN account, then sign in.
 
-API documentation is available at http://127.0.0.1:8000/docs while the backend is running.
+### 7. Try the Application
 
-## API overview
+1. Upload a small TXT or parseable PDF document.
+2. Wait for the ingestion process to complete.
+3. Ask a question related to the uploaded document.
+4. Review the answer and its citations.
+5. Inspect retrieval scores, provider information, cache status, and metrics.
+6. Ask a similar question again to check whether the request qualifies for a cache hit.
+
+---
+
+## API Reference
+
+### Health and Authentication
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | Liveness check |
-| GET | `/ready` | Readiness/configuration check |
-| POST | `/auth/register` | Register tenant and first ADMIN user |
-| POST | `/auth/login` | Sign in |
+| GET | `/ready` | Readiness and configuration check |
+| POST | `/auth/register` | Register tenant and first ADMIN |
+| POST | `/auth/login` | User login |
 | POST | `/auth/refresh` | Rotate refresh session |
 | POST | `/auth/logout` | Revoke current session |
-| GET | `/auth/me` | Current profile and role |
+| GET | `/auth/me` | Retrieve current profile and role |
 | POST | `/auth/change-password` | Change password and revoke sessions |
-| GET / POST | `/auth/users` | ADMIN: list/add tenant users |
-| PATCH | `/auth/users/{user_id}/role` | ADMIN: change user role |
-| DELETE | `/auth/users/{user_id}` | ADMIN: deactivate user |
+| GET / POST | `/auth/users` | ADMIN: List or add tenant users |
+| PATCH | `/auth/users/{user_id}/role` | ADMIN: Update user role |
+| DELETE | `/auth/users/{user_id}` | ADMIN: Deactivate user |
+
+### Document Management
+
+| Method | Endpoint | Description |
+|---|---|---|
 | GET | `/api/v1/documents` | List readable documents |
 | POST | `/api/v1/documents/upload` | Upload document (ADMIN/EDITOR) |
 | DELETE | `/api/v1/documents/{filename}` | Delete authorized document |
-| GET / PUT | `/api/v1/documents/{filename}/permissions` | ADMIN: read/update document grants |
-| POST | `/api/v1/ingest` | Synchronously index tenant documents (compatibility endpoint) |
-| POST | `/api/v1/ingestion-jobs` | Queue background indexing (ADMIN/EDITOR) |
-| GET | `/api/v1/ingestion-jobs` | List recent tenant-scoped ingestion jobs |
-| GET | `/api/v1/ingestion-jobs/{job_id}` | Get tenant-scoped job status and progress |
-| POST | `/api/v1/ingestion-jobs/{job_id}/retry` | Retry a failed tenant-owned job (ADMIN/EDITOR) |
-| POST | `/api/v1/ask` | Ask a question against permitted documents |
-| GET | `/api/v1/metrics` | Tenant-scoped usage metrics |
-| GET | `/api/v1/settings` | ADMIN: application settings |
-| GET | `/api/v1/cache/stats` | Cache statistics |
+| GET / PUT | `/api/v1/documents/{filename}/permissions` | ADMIN: Manage document permissions |
+
+### Ingestion
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/ingest` | Synchronous indexing compatibility endpoint |
+| POST | `/api/v1/ingestion-jobs` | Queue background indexing |
+| GET | `/api/v1/ingestion-jobs` | List tenant ingestion jobs |
+| GET | `/api/v1/ingestion-jobs/{job_id}` | Retrieve job status and progress |
+| POST | `/api/v1/ingestion-jobs/{job_id}/retry` | Retry failed ingestion job |
+
+### Question Answering and Cache
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/ask` | Ask questions against permitted documents |
+| GET | `/api/v1/metrics` | Retrieve tenant usage metrics |
+| GET | `/api/v1/cache/stats` | Retrieve cache statistics |
 | POST | `/api/v1/cache/invalidate` | Clear tenant cache |
-| GET | `/api/v1/routing/status` | ADMIN: configured tier/provider readiness, no credentials |
-| GET | `/api/v1/evaluation/health` | ADMIN: evaluator availability and safe limits |
-| GET | `/api/v1/evaluation/datasets` | ADMIN: list validated local benchmark datasets |
-| POST | `/api/v1/evaluation/run` | ADMIN: run an isolated dataset evaluation |
-| GET | `/api/v1/evaluation/results` | ADMIN: tenant-scoped evaluation history |
-| GET | `/api/v1/evaluation/results/{run_id}` | ADMIN: one tenant-owned result |
-| GET | `/api/v1/evaluation/metrics` | ADMIN: aggregate run/case counts |
-| GET | `/api/v1/evaluation/compare?left_run_id=…&right_run_id=…` | ADMIN: compare runs and configuration warnings |
 
-Unsafe cookie-authenticated requests require the CSRF token in `X-CSRF-Token`; the frontend client manages this.
+### Settings and Routing
 
-### Cache request and decision metadata
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/settings` | ADMIN: Application settings |
+| GET | `/api/v1/routing/status` | ADMIN: Provider and tier readiness |
 
-`POST /api/v1/ask` accepts `{"query":"...","top_k":5,"bypass_cache":false}`.
-Set `bypass_cache` to `true` to skip both cache lookups and writes for that
-request. Responses keep the compatible `cache_hit` boolean and include
-`cache_status` (`exact_hit`, `semantic_hit`, `miss`, `invalidated`, or
-`bypassed`), a non-sensitive `cache_reason`, and `cache_similarity` for
-semantic hits. Exact normalized-query matching is checked before embedding;
-semantic lookup follows only after an exact miss.
+### Evaluation
 
-The ask request also accepts `task_type` (`rag`, `lookup`, `summary`,
-`compare`, or `reasoning`). The response preserves the existing `provider`,
-`model`, and `route` fields and adds optional selected tier/provider/model,
-reason code, fallback status, request ID, response/generation latency, and usage/cost
-status. Cache hits return `routing_status: not_required`; bypassed cache
-requests still run normal model routing.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/evaluation/health` | Evaluator readiness |
+| GET | `/api/v1/evaluation/datasets` | List available datasets |
+| POST | `/api/v1/evaluation/run` | Execute evaluation |
+| GET | `/api/v1/evaluation/results` | Retrieve evaluation history |
+| GET | `/api/v1/evaluation/results/{run_id}` | Retrieve a specific evaluation |
+| GET | `/api/v1/evaluation/metrics` | Aggregate evaluation metrics |
+| GET | `/api/v1/evaluation/compare` | Compare two evaluation runs |
 
-### Advanced retrieval intelligence
+Unsafe cookie-authenticated requests require a CSRF token in `X-CSRF-Token`. The frontend client manages this automatically.
 
-The retrieval-intelligence pipeline is opt-in. Set
-`RETRIEVAL_INTELLIGENCE_ENABLED=true` to enable it for normal `/api/v1/ask`
-requests. It applies deterministic, local follow-up query rewriting using
-bounded conversation context, creates a small set of focused query variants,
-fuses dense and BM25 result lists with Reciprocal Rank Fusion, adjusts initial
-retrieval depth using query complexity, and optionally compresses passages by
-sentence-level lexical relevance. The original follow-up question remains in
-the rewritten search text. The semantic cache continues to use the original
-question.
+---
 
-Each stage is independently configurable with
-`QUERY_REWRITING_ENABLED`, `MULTI_QUERY_RETRIEVAL_ENABLED`,
-`ADAPTIVE_TOP_K_ENABLED`, and `CONTEXTUAL_COMPRESSION_ENABLED`;
-`RETRIEVAL_MULTI_QUERY_MAX_QUERIES` bounds query count (1–5). Existing
-tenant, corpus-version, and allowed-document filters apply to every query;
-the fused results are permission-filtered again before reranking or
-compression. Compression preserves chunk/document IDs for citations but uses
-lexical overlap, so it may remove useful paraphrased sentences. This pipeline
-does not call an LLM to rewrite queries and is not a prompt-injection defense.
+## Advanced Retrieval Intelligence
 
-The React chat sends up to four preceding answered turns for follow-up
-resolution. The evaluation UI offers an explicit baseline-vs-intelligence
-comparison. The offline CLI can run the same retrieval-only comparison:
+The retrieval-intelligence pipeline is optional and can be enabled using:
+
+```env
+RETRIEVAL_INTELLIGENCE_ENABLED=true
+```
+
+It introduces several retrieval improvements.
+
+### Query Rewriting
+
+Uses deterministic local logic and bounded conversation context to resolve follow-up questions.
+
+### Multi-Query Retrieval
+
+Generates a small set of focused query variants to improve retrieval coverage.
+
+### Adaptive Top-K
+
+Adjusts the initial retrieval depth based on query complexity.
+
+### Contextual Compression
+
+Compresses retrieved passages using sentence-level lexical relevance.
+
+### Hybrid Retrieval and Fusion
+
+Combines dense vector retrieval and BM25 keyword retrieval using Reciprocal Rank Fusion.
+
+### Optional Reranking
+
+Uses a local cross-encoder to rerank retrieval candidates.
+
+### Configuration
+
+Each retrieval stage can be controlled independently.
+
+```env
+QUERY_REWRITING_ENABLED=true
+MULTI_QUERY_RETRIEVAL_ENABLED=true
+ADAPTIVE_TOP_K_ENABLED=true
+CONTEXTUAL_COMPRESSION_ENABLED=true
+
+RETRIEVAL_MULTI_QUERY_MAX_QUERIES=3
+```
+
+The query count is bounded between 1 and 5.
+
+Tenant, corpus-version, and allowed-document filters apply to every retrieval query. Fused results are permission-filtered again before reranking or compression.
+
+The original follow-up question is preserved in the rewritten search text. Semantic caching continues to use the original question.
+
+**Important limitations:**
+
+- Query rewriting does not use an LLM.
+- Contextual compression relies on lexical overlap and may remove useful paraphrased sentences.
+- This pipeline is not a prompt-injection defense.
+
+The React chat sends up to four preceding answered turns for follow-up resolution.
+
+### Retrieval Comparison CLI
 
 ```powershell
 python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5 --compare-retrieval
 ```
 
-Comparison executes both pipelines against the same temporary dataset index,
-reranker configuration, tenant, document scope, and relevance labels. It
-reports measured Precision@K, Recall@K, MRR, nDCG, per-case wall-clock
-retrieval latency, and embedding input-token counts. Optional
-`EMBEDDING_PRICE_PER_1M_TOKENS_USD` produces an explicitly estimated cost from
-those counts; without it, embedding cost is unpriced. This is not provider
-billing and excludes answer-generation cost. Results depend on the dataset and
-local machine; synthetic benchmark results are not representative quality
-claims.
+The comparison measures:
 
-Uploads accept `.txt`, `.pdf`, and `.docx`; the upload response confirms that
-the original file is stored, while the React client queues a separate ingestion
-job and polls its `pending`, `processing`, `completed`, or `failed` state.
-Progress covers parsing, chunking, embedding, and indexing. A failed job stores
-a non-sensitive error code and can be retried by an editor or admin.
+- Precision@K
+- Recall@K
+- MRR
+- nDCG
+- Per-case retrieval latency
+- Embedding input-token counts
 
-### Ingestion worker lifecycle and limitations
+Optional embedding pricing can be configured through:
 
-Jobs are persisted in the configured application database. A conditional
-database update claims a due pending job, increments its attempt count, and
-assigns a fresh lease. Heartbeats and progress updates are accepted only from
-the current lease owner; completion, retry, and recovery transitions are also
-conditional on that ownership. A partial unique index allows at most one
-pending or processing job per tenant. Repeated requests for the same document
-generation return the active job instead of creating duplicate work.
+```env
+EMBEDDING_PRICE_PER_1M_TOKENS_USD=your_price
+```
 
-If a document upload or deletion changes the tenant's recorded document
-generation while a job is processing, the active job is marked for one
-follow-up pass. This prevents a completed pass over an older snapshot from
-being the final indexed state. Document generation is based on persisted document paths, content hashes,
-versions, and record update timestamps; edits made directly in the filesystem
-are not detected by this check.
+This provides an estimated embedding cost only. It does not represent actual provider billing or answer-generation costs.
 
-Each claim counts as an attempt. Failures are retried up to the job's
-`max_attempts` (three by default) with exponential delay capped at 60 seconds;
-exhausted jobs become `failed` and require an editor/admin retry. A worker
-heartbeat updates the job timestamp. Startup and periodic recovery sweeps
-return expired processing jobs to pending with the same bounded retry policy,
-or fail them when the retry limit is exhausted.
+---
 
-Qdrant chunk IDs are deterministic, so replaying a corpus upsert does not
-duplicate points. New points carry an indexing timestamp; after a process
-restart, the latest indexed generation is selected if cleanup of an older
-generation was interrupted. Successful replay removes points from older
-generations. The database job state and Qdrant writes are not one transaction:
-a crash can leave old points physically present until recovery/retry completes
-cleanup, and this design does not provide transactional visibility for a
-partially completed remote Qdrant write.
+## Background Ingestion
 
-Each API process runs one in-process worker thread. Database claims and the
-active-job constraint coordinate competing workers, but this is not a
-distributed queue, and SQLite/local embedded Qdrant are not validated for
-multi-instance production load. Job retention is not implemented. Use a
-shared, supported database and remote Qdrant only after workload-specific
-concurrency, crash-recovery, and backup testing; this prototype is not
-production-ready.
+The application uses persistent, tenant-scoped ingestion jobs.
 
-Both paths are scoped by tenant, permission scope, corpus version, and
-`top_k`. Stored citations are checked against the caller's current allowed
-document IDs before an answer is returned. An answer with no valid citations
-is not cacheable. TTL is enforced on both paths, and corpus reindexing,
-document changes, or explicit invalidation prevent stale answers from being
-served.
+Supported upload formats:
 
-`GET /api/v1/cache/stats` reports exact/semantic hits, misses, invalidations,
-bypasses, and a hit rate over cache-eligible requests (bypasses and
-invalidated requests are excluded from the denominator). `estimated_savings_usd`
-is derived only from a cached answer's recorded configured-price estimate; it
-is not actual provider billing or a measured invoice saving. Missing or
-invalid cost metadata contributes zero. Request logs include a hashed tenant
-fingerprint and decision reason, never the query text.
+- TXT
+- PDF
+- DOCX
 
-The Phase 3 cache tests cover tenant and permission isolation, corpus-version
-freshness, TTL, semantic thresholds, exact and semantic hits, bypass, cache
-misses, invalidation, and persisted decision statistics.
-
-### Model routing and cost reporting
-
-The deterministic router applies this policy in order:
-
-1. Low retrieval confidence or an explicit compare/reasoning task selects
-   premium (subject to availability and `MAX_MODEL_TIER`).
-2. Explicit reasoning/complex query cues select premium.
-3. Direct fact lookup with sufficiently strong retrieved context selects
-   economy when low-cost or low-latency preference is enabled.
-4. Other RAG requests select standard.
-5. If the intended tier is unavailable, the router descends through eligible
-   tiers. Provider errors, timeouts, and rate limits may trigger the bounded
-   fallback chain when `ROUTING_FALLBACK_ENABLED` is on.
-
-Routing reasons are non-sensitive codes; query text and prompts are not written
-to routing logs. `GET /api/v1/routing/status` is admin-only and reports model
-identifiers, enabled state, and static provider readiness without secrets.
-OpenAI, Groq, Gemini, and Ollama adapters are supported; `mock` uses the local
-extractive provider. Remote API keys are server-side environment variables.
-Ollama reachability is only known when a generation request is attempted.
-
-Set tier provider/model variables to match real provider model identifiers.
-`MODEL_PRICING_USD_PER_1M` accepts a JSON map keyed by `provider:model`, with
-both `input` and `output` USD-per-million-token rates, for example:
+### Job Lifecycle
 
 ```text
+Pending
+   |
+   v
+Processing
+   |
+   +------> Completed
+   |
+   +------> Failed
+```
+
+### Key Capabilities
+
+- Persistent ingestion jobs.
+- Progress tracking across parsing, chunking, embedding, and indexing.
+- Bounded exponential retry delays.
+- Recovery of expired processing jobs.
+- Manual retry for failed jobs.
+- Deterministic Qdrant chunk IDs.
+- Tenant-scoped job ownership.
+- Prevention of duplicate active jobs for the same document generation.
+
+Each claim counts as an attempt. The default maximum is three attempts, with exponential retry delays capped at 60 seconds.
+
+A worker heartbeat updates job timestamps. Startup and periodic recovery sweeps handle expired processing jobs.
+
+Document generation is based on persisted paths, hashes, versions, and record update timestamps. Direct filesystem edits are not detected by this mechanism.
+
+### Ingestion Limitations
+
+- Each API process runs one in-process worker thread.
+- This is not a distributed job queue.
+- Database state and Qdrant writes are not one atomic transaction.
+- A crash may temporarily leave old vector points until recovery and cleanup complete.
+- Job retention is not implemented.
+- SQLite and local embedded Qdrant have not been validated for multi-instance production workloads.
+
+---
+
+## Semantic Caching
+
+The semantic cache reduces repeated answer generation by reusing eligible previous answers.
+
+### Cache Lookup Process
+
+1. Normalize the incoming query.
+2. Check exact normalized-query matching.
+3. If no exact match exists, perform semantic similarity lookup.
+4. Validate tenant, corpus, permission scope, and expiration.
+5. Return an eligible cached answer or continue through normal retrieval and generation.
+
+### Cache Request
+
+`POST /api/v1/ask` accepts:
+
+```json
+{
+  "query": "What is retrieval augmented generation?",
+  "top_k": 5,
+  "bypass_cache": false
+}
+```
+
+Set `bypass_cache` to `true` to skip both cache lookups and writes for that request.
+
+### Cache Response Metadata
+
+The response includes:
+
+- `cache_hit`
+- `cache_status`
+- `cache_reason`
+- `cache_similarity`
+
+Possible cache statuses:
+
+| Status | Meaning |
+|---|---|
+| `exact_hit` | Exact normalized-query match |
+| `semantic_hit` | Similarity-based cache match |
+| `miss` | No eligible cache entry |
+| `invalidated` | Cache entry invalidated |
+| `bypassed` | Cache skipped by request |
+
+Additional routing metadata may include selected tier, provider, model, reason code, fallback status, request ID, latency, and usage/cost status.
+
+Cache hits return `routing_status: not_required`.
+
+### Cache Isolation and Freshness
+
+Cache entries are scoped by:
+
+- Tenant
+- Permission scope
+- Corpus version
+- Top-K configuration
+- TTL
+
+Stored citations are checked against the caller's currently allowed document IDs before an answer is returned.
+
+Answers without valid citations are not eligible for caching.
+
+Corpus reindexing, document changes, and explicit invalidation prevent stale answers from being served.
+
+### Cache Metrics
+
+`GET /api/v1/cache/stats` reports:
+
+- Exact hits
+- Semantic hits
+- Misses
+- Invalidations
+- Bypasses
+- Cache hit rate
+- Estimated savings
+
+The hit rate uses cache-eligible requests as its denominator. Bypassed and invalidated requests are excluded.
+
+`estimated_savings_usd` is calculated only from recorded configured-price estimates. It is not actual provider billing or verified financial savings.
+
+Request logs use a hashed tenant fingerprint and decision reason rather than storing query text.
+
+---
+
+## Model Routing and Cost Management
+
+The model router selects an appropriate model tier using deterministic rules.
+
+### Routing Tiers
+
+| Tier | Purpose |
+|---|---|
+| Economy | Lower-cost or low-latency requests |
+| Standard | General RAG requests |
+| Premium | Complex reasoning and low-confidence retrieval |
+
+### Routing Policy
+
+1. Low retrieval confidence or explicit comparison/reasoning tasks select premium, subject to availability and the configured maximum tier.
+2. Explicit reasoning or complex-query cues select premium.
+3. Direct factual lookups with sufficiently strong retrieved context may select economy when low-cost or low-latency preferences are enabled.
+4. Other RAG requests select standard.
+5. If the intended tier is unavailable, the router descends through eligible tiers.
+6. Provider errors, timeouts, and rate limits may trigger bounded fallback when enabled.
+
+### Supported Providers
+
+- OpenAI
+- Groq
+- Google Gemini
+- Ollama
+- Local extractive answering
+
+Ollama availability is confirmed when a generation request is attempted.
+
+### Cost Estimation
+
+Configure provider pricing through:
+
+```env
 MODEL_PRICING_USD_PER_1M={"openai:gpt-4o-mini":{"input":0.15,"output":0.60}}
 ```
 
-Costs are estimates calculated from provider-reported input/output token
-counts and the configured prices; adapters do not report actual invoice
-charges. If usage or pricing is unavailable, the API reports it as unknown
-rather than assuming tokens or a zero price. Preflight budget estimates use a
-rough character-based input-token estimate plus the configured output-token
-allowance and are only for routing decisions, not usage reporting. Per-request
-and daily budgets require pricing to be configured; daily reservations use
-SQLite transactions and are scoped by tenant and UTC date. The daily budget is
-an estimate, not a billing ledger. Provider timeout and retry count are shared
-settings (`PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_RETRY_COUNT`).
+The system estimates cost using provider-reported input/output token counts and configured pricing.
 
-### Evaluation framework
+If usage or pricing is unavailable, cost is reported as unknown rather than assuming zero.
 
-The admin-only evaluation dashboard and API run only datasets configured in
-`EVALUATION_DATASET_DIR`. The runner creates a temporary local Qdrant index and
-cache seeded only from dataset documents; it does not read tenant documents,
-use the live cache, or write evaluation results to the regular request-metrics
-database. Run history is persisted separately in
-`EVALUATION_DATABASE_URL`, scoped by tenant, and bounded by
-`EVALUATION_RETENTION_RUNS`. Only one API evaluation runs at a time per API
-process.
+### Budget Controls
 
-The included `evaluation/datasets/synthetic-rag-v1.json` is a synthetic,
-20-question starter dataset. Dataset files are validated for size, case
-count, identifier, duplicate IDs, and document references. A dataset contains
-documents and cases with optional expected answers/keywords and relevant
-document or chunk IDs. JSON and JSONL formats are accepted. For example:
+Optional controls include:
+
+```env
+PER_REQUEST_BUDGET_USD=your_budget
+DAILY_BUDGET_USD=your_daily_budget
+```
+
+Daily budget reservations use SQLite transactions and are scoped by tenant and UTC date.
+
+Preflight token estimates are character-based approximations used for routing decisions. They are not actual usage reports.
+
+Provider timeout and retry settings:
+
+```env
+PROVIDER_TIMEOUT_SECONDS=30
+PROVIDER_RETRY_COUNT=2
+```
+
+The values above are examples; use the defaults and constraints documented in `.env.example` when configuring the application.
+
+---
+
+## Evaluation Framework
+
+The project includes an admin-only evaluation dashboard, API, and offline CLI.
+
+### Evaluation Isolation
+
+Evaluation runs use:
+
+- Validated local datasets.
+- Temporary Qdrant indexes.
+- Separate temporary cache.
+- Separate SQLite evaluation history.
+- Tenant-scoped result storage.
+
+Evaluation does not read tenant documents, use the live cache, or write results into the regular request-metrics database.
+
+Only one API evaluation runs at a time per API process.
+
+### Synthetic Dataset
+
+The repository includes:
+
+```text
+evaluation/
+└── datasets/
+    └── synthetic-rag-v1.json
+```
+
+The starter dataset contains:
+
+- 20 synthetic questions.
+- 4 synthetic documents.
+- Optional expected answers and keywords.
+- Relevant document or chunk identifiers.
+
+Dataset files are validated for size, case count, identifiers, duplicate IDs, and document references.
+
+JSON and JSONL formats are supported.
+
+### Running an Evaluation
 
 ```powershell
 python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5
 ```
 
-The offline CLI is restricted to datasets explicitly marked synthetic and
-uses a deterministic local hash embedder plus the local extractive answerer;
-it requires no model download, API key, or network access. It writes one JSON
-and one Markdown report per execution to `data/evaluation-reports` by default.
-The API runner uses the configured embedding model. External provider calls
-remain disabled by default; enabling `EVALUATION_ALLOW_PROVIDER_CALLS` requires
-an explicit `EVALUATION_MAX_ESTIMATED_COST_USD` cap for each run. Calls may
-still fail due to provider availability, rate limits, or configured routing
-budgets.
+The offline CLI:
 
-Metrics are calculated from each executed run, not preset: precision/recall,
-Hit@K, MRR, and nDCG use dataset relevance labels; unlabelled cases are
-excluded rather than scored as zero. Answer keyword coverage, normalized
-exact match, token Jaccard, and source-token coverage are explicitly
-**heuristics** and are not proof of answer relevance, factuality, faithfulness,
-or groundedness. Citation precision measures whether generated citation IDs
-are present in retrieved IDs; it does not validate citation semantics.
-Latency is measured wall-clock stage timing; an absent stage is marked
-unavailable/not used, not reported as zero. Actual provider usage is included
-only when returned by the provider, cost remains unknown when usage or pricing
-is missing, and actual billing is always reported as unknown because provider
-invoices are not available. Cache savings are estimated only from recorded
-generation-cost metadata and are not actual measured savings.
+- Runs only explicitly marked synthetic datasets.
+- Uses a deterministic local hash embedder.
+- Uses the local extractive answerer.
+- Requires no API key or model download.
+- Writes JSON and Markdown reports to `data/evaluation-reports` by default.
 
-API operations:
+The API runner uses the configured embedding model.
 
-- `POST /api/v1/evaluation/run` JSON body:
-  `{"dataset_id":"synthetic-rag-v1","k_values":[1,3,5],"compare_cache":true,"compare_retrieval":true}`.
-- `GET /api/v1/evaluation/results?limit=50` lists the authenticated tenant's
-  recent runs; `GET /api/v1/evaluation/results/{run_id}` returns one owned run.
-- `GET /api/v1/evaluation/compare?left_run_id=…&right_run_id=…` compares two
-  tenant-owned runs and flags differing datasets, versions, or configurations.
-- `GET /api/v1/evaluation/health`, `/datasets`, and `/metrics` provide
-  readiness, available datasets, and aggregate run counts.
+External provider calls are disabled by default. Enabling them requires:
 
-Results retain metric values and case IDs/citation identifiers, not raw query
-or document content. Compare-cache runs execute an initial query, a cache
-replay, and a cache-bypass request; provider calls therefore can cost up to
-three generations per case and are subject to the run-level estimated-cost
-cap. CLI-generated reports should be treated as reproducible experiment
-artifacts for that exact dataset/configuration, not as general model-quality
-claims.
+```env
+EVALUATION_ALLOW_PROVIDER_CALLS=true
+EVALUATION_MAX_ESTIMATED_COST_USD=your_limit
+```
 
-#### Verified starter benchmark result
+### Evaluation Metrics
 
-The included synthetic dataset was executed in this checkout with the offline
-CLI (run `5581ea4e-a25b-4870-88db-e87e7659fef1`): 20/20 cases completed. This
-is a reproducibility check against a four-document synthetic corpus, using
-the deterministic demo hash embedder and local extractive answerer; provider
-calls were disabled. It is not a representative production/model-quality
-benchmark.
+| Metric | Purpose |
+|---|---|
+| Precision@K | Relevant retrieved results among top-K results |
+| Recall@K | Coverage of relevant results |
+| Hit@K | Whether a relevant result appears in top-K |
+| MRR | Mean Reciprocal Rank |
+| nDCG | Normalized Discounted Cumulative Gain |
+| Citation Precision | Citation IDs present in retrieved IDs |
+| Exact Match | Normalized answer comparison |
+| Token Jaccard | Token overlap heuristic |
+| Keyword Coverage | Expected keyword coverage heuristic |
+| Source Token Coverage | Source-token overlap heuristic |
+| Latency | Measured wall-clock execution time |
 
-| Metric | Measured result |
+Answer keyword coverage, exact match, token Jaccard, and source-token coverage are heuristics. They do not establish factual correctness, faithfulness, or groundedness.
+
+Citation precision checks whether citation identifiers appear in retrieved results. It does not validate citation semantics.
+
+Actual provider usage is included only when returned by the provider. Cost remains unknown when usage or pricing is missing. Actual billing is always unknown because provider invoices are unavailable.
+
+---
+
+## Benchmark Results
+
+The following results were measured using the included synthetic dataset. They are reproducibility checks, not representative production-quality claims.
+
+### 1. Verified Starter Benchmark
+
+Run ID:
+
+`5581ea4e-a25b-4870-88db-e87e7659fef1`
+
+**Execution details:**
+
+- 20/20 cases completed.
+- Four-document synthetic corpus.
+- Deterministic demo hash embedder.
+- Local extractive answerer.
+- External provider calls disabled.
+
+| Metric | Result |
 |---|---:|
-| Precision@1 / Recall@1 / Hit@1 / MRR@1 | 1.000 / 1.000 / 1.000 / 1.000 |
-| Precision@3 / Recall@3 / Hit@3 / MRR@3 | 0.333 / 1.000 / 1.000 / 1.000 |
-| Precision@5 / Recall@5 / Hit@5 / MRR@5 | 0.200 / 1.000 / 1.000 / 1.000 |
-| Citation precision | 1.000 (20 labeled cases) |
-| Heuristic keyword coverage | 1.000 (20 labeled cases) |
-| Exact answer match | 0.150 (20 labeled cases) |
-| Heuristic token Jaccard similarity | 0.495 (20 labeled cases) |
-| Heuristic source-token coverage | 1.000 (20 labeled cases) |
-| Mean total request latency / P95 | 10.745 ms / 12.248 ms |
-| Exact cache replays / answer generations avoided | 20 / 20 |
-| Estimated cost / actual cost / estimated cache savings | Unknown / Unknown / Unknown |
+| Precision@1 | 1.000 |
+| Recall@1 | 1.000 |
+| Hit@1 | 1.000 |
+| MRR@1 | 1.000 |
+| Precision@3 | 0.333 |
+| Recall@3 | 1.000 |
+| Hit@3 | 1.000 |
+| MRR@3 | 1.000 |
+| Precision@5 | 0.200 |
+| Recall@5 | 1.000 |
+| Hit@5 | 1.000 |
+| MRR@5 | 1.000 |
+| Citation Precision | 1.000 |
+| Heuristic Keyword Coverage | 1.000 |
+| Exact Answer Match | 0.150 |
+| Heuristic Token Jaccard | 0.495 |
+| Heuristic Source-Token Coverage | 1.000 |
+| Mean Request Latency | 10.745 ms |
+| P95 Request Latency | 12.248 ms |
+| Exact Cache Replays | 20 |
+| Answer Generations Avoided | 20 |
 
-Costs and savings are unknown because this offline run had no provider-reported
-token usage or configured price; no money-saving claim is made. The JSON and
-Markdown outputs are the executed report:
-[JSON](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.json) ·
-[Markdown](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.md).
+**Cost Results**
 
-#### Verified baseline-vs-intelligence retrieval comparison
+| Metric | Result |
+|---|---|
+| Estimated Cost | Unknown |
+| Actual Cost | Unknown |
+| Estimated Cache Savings | Unknown |
 
-Run `fa6783c4-dcab-4355-aaa9-daaedb8a978e` measured the `--compare-retrieval`
-path against the same 20-case, four-document synthetic dataset. It used the
-deterministic demo hash embedder, local extractive answerer, and no reranker or
-external provider. The comparison explicitly runs the intelligence pipeline
-even when the application master flag is off; its individual stage toggles
-remain in effect. This small corpus has no follow-up cases and does not
-establish general relevance improvements.
+Cost and savings remain unknown because this offline execution had no provider-reported token usage or configured pricing.
+
+Reports:
+
+- [JSON Benchmark Report](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.json)
+- [Markdown Benchmark Report](evaluation/reports/5581ea4e-a25b-4870-88db-e87e7659fef1.md)
+
+### 2. Baseline vs. Retrieval Intelligence
+
+Run ID:
+
+`fa6783c4-dcab-4355-aaa9-daaedb8a978e`
+
+The comparison used the same 20-case, four-document synthetic dataset.
+
+**Execution details:**
+
+- Deterministic demo hash embedder.
+- Local extractive answerer.
+- No reranker.
+- No external provider.
+- Same dataset and relevance labels.
 
 | Metric | Baseline | Intelligence |
 |---|---:|---:|
-| Precision@1 / Recall@1 | 1.000 / 1.000 | 1.000 / 1.000 |
-| Precision@3 / Recall@3 | 0.333 / 1.000 | 0.333 / 1.000 |
-| Precision@5 / Recall@5 | 0.200 / 1.000 | 0.200 / 1.000 |
-| MRR@5 / nDCG@5 | 1.000 / 1.000 | 1.000 / 1.000 |
-| Mean retrieval latency / P95 | 1.672 / 2.042 ms | 4.137 / 5.210 ms |
-| Embedding input tokens | 123 | 320 |
+| Precision@1 | 1.000 | 1.000 |
+| Recall@1 | 1.000 | 1.000 |
+| Precision@3 | 0.333 | 0.333 |
+| Recall@3 | 1.000 | 1.000 |
+| Precision@5 | 0.200 | 0.200 |
+| Recall@5 | 1.000 | 1.000 |
+| MRR@5 | 1.000 | 1.000 |
+| nDCG@5 | 1.000 | 1.000 |
+| Mean Retrieval Latency | 1.672 ms | 4.137 ms |
+| P95 Retrieval Latency | 2.042 ms | 5.210 ms |
+| Embedding Input Tokens | 123 | 320 |
 
-On this synthetic dataset, retrieval metrics were unchanged while the
-intelligence path was slower and used 197 more embedding input tokens. The
-embedding price was not configured, so cost is unpriced; provider billing and
-answer-generation costs are excluded. This is a useful neutral benchmark
-result, not evidence that the features improve production retrieval.
-The [JSON report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.json)
-and [Markdown report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.md)
-contain per-case measurements and full configuration.
+**Observations**
 
-## Roles & permissions
+- Retrieval metrics remained unchanged.
+- The intelligence pipeline was slower on this dataset.
+- It used 197 additional embedding input tokens.
+- Embedding pricing was not configured.
+- Provider billing and answer-generation costs were excluded.
+
+This result is a neutral benchmark observation, not evidence of general retrieval improvements.
+
+Reports:
+
+- [JSON Comparison Report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.json)
+- [Markdown Comparison Report](evaluation/reports/fa6783c4-dcab-4355-aaa9-daaedb8a978e.md)
+
+---
+
+## Roles and Permissions
+
+The application implements three tenant roles.
 
 | Capability | ADMIN | EDITOR | VIEWER |
 |---|:---:|:---:|:---:|
-| Manage users and roles | ✓ | — | — |
-| Manage document grants | ✓ | — | — |
-| Read all tenant documents | ✓ | — | — |
-| Read owned/granted documents | ✓ | ✓ | ✓ |
-| Upload documents | ✓ | ✓ | — |
-| Edit/delete owned or edit-granted docs | ✓ | ✓ | — |
-| Query permitted documents | ✓ | ✓ | ✓ |
-| Run/view evaluations and evaluation history | ✓ | — | — |
-| View tenant settings | ✓ | — | — |
+| Manage users and roles | Yes | No | No |
+| Manage document grants | Yes | No | No |
+| Read all tenant documents | Yes | No | No |
+| Read owned/granted documents | Yes | Yes | Yes |
+| Upload documents | Yes | Yes | No |
+| Edit/delete authorized documents | Yes | Yes | No |
+| Query permitted documents | Yes | Yes | Yes |
+| Run evaluations | Yes | No | No |
+| View evaluation history | Yes | No | No |
+| View tenant settings | Yes | No | No |
 
-Document permissions are tenant-scoped. Retrieval and semantic-cache access are constrained by the user's allowed document scope.
+Document permissions are tenant-scoped.
+
+Retrieval and semantic-cache operations are constrained by the user's allowed document scope.
+
+---
 
 ## Configuration
 
-Use `.env.example` as the reference. Common settings:
+Use `.env.example` as the primary configuration reference.
 
 | Variable | Purpose |
 |---|---|
-| `APP_ENV` | development / testing / production |
+| `APP_ENV` | Application environment |
 | `CORPUS_DIR` | Document storage directory |
-| `CHUNK_SIZE`, `CHUNK_OVERLAP` | Chunking configuration |
-| `RETRIEVAL_CANDIDATE_MULTIPLIER`, `RRF_RANK_CONSTANT` | Candidate pool size and reciprocal-rank fusion configuration |
-| `RETRIEVAL_INTELLIGENCE_ENABLED` | Opt-in master flag for query rewriting, multi-query, adaptive depth, and compression |
-| `QUERY_REWRITING_ENABLED`, `MULTI_QUERY_RETRIEVAL_ENABLED`, `ADAPTIVE_TOP_K_ENABLED`, `CONTEXTUAL_COMPRESSION_ENABLED` | Individual intelligence-stage toggles |
-| `RETRIEVAL_MULTI_QUERY_MAX_QUERIES` | Maximum generated search queries (1–5) |
-| `EMBEDDING_PRICE_PER_1M_TOKENS_USD` | Optional price used only for estimated retrieval-comparison embedding cost |
-| `RERANKER_ENABLED`, `RERANKER_MODEL_NAME` | Optional local Sentence Transformers cross-encoder |
-| `EMBEDDING_MODEL_NAME`, `EMBEDDING_DEVICE` | Embedding model and device |
-| `QDRANT_USE_LOCAL_STORAGE`, `QDRANT_LOCAL_PATH` | Embedded/local Qdrant settings |
-| `QDRANT_URL`, `QDRANT_API_KEY` | Remote Qdrant configuration |
-| `SEMANTIC_CACHE_ENABLED` | Enable/disable semantic caching |
-| `SEMANTIC_CACHE_THRESHOLD`, `SEMANTIC_CACHE_TTL_SECONDS` | Semantic similarity threshold and expiry for exact and semantic entries |
-| `LLM_PROVIDER` | Provider selection (mock/local or configured external adapter) |
-| `OPENAI_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional provider credentials |
+| `CHUNK_SIZE` | Document chunk size |
+| `CHUNK_OVERLAP` | Chunk overlap |
+| `RETRIEVAL_CANDIDATE_MULTIPLIER` | Retrieval candidate pool size |
+| `RRF_RANK_CONSTANT` | Reciprocal Rank Fusion configuration |
+| `RETRIEVAL_INTELLIGENCE_ENABLED` | Master retrieval-intelligence switch |
+| `QUERY_REWRITING_ENABLED` | Enable query rewriting |
+| `MULTI_QUERY_RETRIEVAL_ENABLED` | Enable multi-query retrieval |
+| `ADAPTIVE_TOP_K_ENABLED` | Enable adaptive retrieval depth |
+| `CONTEXTUAL_COMPRESSION_ENABLED` | Enable contextual compression |
+| `RETRIEVAL_MULTI_QUERY_MAX_QUERIES` | Maximum search query count |
+| `EMBEDDING_PRICE_PER_1M_TOKENS_USD` | Estimated embedding cost |
+| `RERANKER_ENABLED` | Enable cross-encoder reranking |
+| `RERANKER_MODEL_NAME` | Reranker model |
+| `EMBEDDING_MODEL_NAME` | Embedding model |
+| `EMBEDDING_DEVICE` | Embedding execution device |
+| `QDRANT_USE_LOCAL_STORAGE` | Enable local Qdrant |
+| `QDRANT_LOCAL_PATH` | Local Qdrant storage path |
+| `QDRANT_URL` | Remote Qdrant URL |
+| `QDRANT_API_KEY` | Remote Qdrant API key |
+| `SEMANTIC_CACHE_ENABLED` | Enable semantic caching |
+| `SEMANTIC_CACHE_THRESHOLD` | Similarity threshold |
+| `SEMANTIC_CACHE_TTL_SECONDS` | Cache expiration |
+| `LLM_PROVIDER` | Selected answer provider |
+| `OPENAI_API_KEY` | OpenAI credentials |
+| `GROQ_API_KEY` | Groq credentials |
+| `GEMINI_API_KEY` | Gemini credentials |
 | `OLLAMA_BASE_URL` | Ollama endpoint |
-| `ROUTING_ENABLED`, `ROUTING_ECONOMY_ENABLED`, `ROUTING_STANDARD_ENABLED`, `ROUTING_PREMIUM_ENABLED` | Routing policy/tier toggles |
-| `ECONOMY_PROVIDER`, `STANDARD_PROVIDER`, `PREMIUM_PROVIDER` and model-name variants | Tier-specific provider/model overrides |
-| `MAX_MODEL_TIER`, `PREFER_LOW_COST_ROUTING`, `PREFER_LOW_LATENCY_ROUTING` | Tier cap and routing preferences |
-| `ROUTING_LOW_RETRIEVAL_CONFIDENCE`, `ROUTING_MIN_CONTEXT_QUALITY`, query word thresholds | Deterministic routing thresholds |
-| `FALLBACK_PROVIDER`, `FALLBACK_MODEL_NAME`, `ROUTING_FALLBACK_ENABLED`, `ROUTING_MAX_FALLBACK_ATTEMPTS` | Bounded provider fallback |
-| `PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_RETRY_COUNT` | Shared provider timeout/retry behavior |
-| `MODEL_PRICING_USD_PER_1M` | Per-provider/model input/output price JSON; omitted pricing means unknown cost |
-| `PER_REQUEST_BUDGET_USD`, `DAILY_BUDGET_USD` | Optional estimated-cost limits; daily tracking requires SQLite |
-| `AUTHENTICATION_REQUIRED`, `AUTH_SECRET_KEY` | Built-in authentication and signing secret |
-| `AUTH_ACCESS_TOKEN_TTL_MINUTES`, `AUTH_REFRESH_TOKEN_TTL_DAYS` | Session token lifetimes |
-| `CORS_ALLOWED_ORIGINS` | Explicit allowed browser origins |
-| `MAX_DOCUMENT_BYTES` | Upload size limit |
+| `ROUTING_ENABLED` | Enable model routing |
+| `ROUTING_ECONOMY_ENABLED` | Economy tier toggle |
+| `ROUTING_STANDARD_ENABLED` | Standard tier toggle |
+| `ROUTING_PREMIUM_ENABLED` | Premium tier toggle |
+| `ECONOMY_PROVIDER` | Economy provider |
+| `STANDARD_PROVIDER` | Standard provider |
+| `PREMIUM_PROVIDER` | Premium provider |
+| `MAX_MODEL_TIER` | Maximum permitted model tier |
+| `PREFER_LOW_COST_ROUTING` | Prefer lower-cost routing |
+| `PREFER_LOW_LATENCY_ROUTING` | Prefer lower-latency routing |
+| `ROUTING_LOW_RETRIEVAL_CONFIDENCE` | Low-confidence routing threshold |
+| `ROUTING_MIN_CONTEXT_QUALITY` | Minimum context-quality threshold |
+| `FALLBACK_PROVIDER` | Fallback provider |
+| `FALLBACK_MODEL_NAME` | Fallback model |
+| `ROUTING_FALLBACK_ENABLED` | Enable bounded fallback |
+| `ROUTING_MAX_FALLBACK_ATTEMPTS` | Maximum fallback attempts |
+| `PROVIDER_TIMEOUT_SECONDS` | Provider timeout |
+| `PROVIDER_RETRY_COUNT` | Provider retry count |
+| `MODEL_PRICING_USD_PER_1M` | Provider/model pricing configuration |
+| `PER_REQUEST_BUDGET_USD` | Per-request estimated budget |
+| `DAILY_BUDGET_USD` | Daily estimated budget |
+| `AUTHENTICATION_REQUIRED` | Authentication requirement |
+| `AUTH_SECRET_KEY` | Authentication signing secret |
+| `AUTH_ACCESS_TOKEN_TTL_MINUTES` | Access-token lifetime |
+| `AUTH_REFRESH_TOKEN_TTL_DAYS` | Refresh-session lifetime |
+| `CORS_ALLOWED_ORIGINS` | Allowed browser origins |
+| `MAX_DOCUMENT_BYTES` | Maximum upload size |
 | `RATE_LIMIT_REQUESTS_PER_MINUTE` | Per-process rate limit |
-| `DATABASE_URL`, `MAX_METRIC_RECORDS` | SQLite metrics/auth database and record cap |
-| `EVALUATION_DATABASE_URL` | Separate persistent SQLite evaluation history |
-| `EVALUATION_DATASET_DIR`, `EVALUATION_MAX_DATASET_BYTES`, `EVALUATION_MAX_CASES` | Local benchmark registry and input limits |
-| `EVALUATION_RETENTION_RUNS` | Per-tenant cap on retained evaluation runs |
-| `EVALUATION_ALLOW_PROVIDER_CALLS`, `EVALUATION_MAX_ESTIMATED_COST_USD` | Explicit opt-in and hard estimated spend cap for evaluation provider calls |
+| `DATABASE_URL` | Application database |
+| `MAX_METRIC_RECORDS` | Metrics record limit |
+| `EVALUATION_DATABASE_URL` | Evaluation history database |
+| `EVALUATION_DATASET_DIR` | Benchmark dataset directory |
+| `EVALUATION_MAX_DATASET_BYTES` | Maximum dataset size |
+| `EVALUATION_MAX_CASES` | Maximum evaluation cases |
+| `EVALUATION_RETENTION_RUNS` | Evaluation history retention |
+| `EVALUATION_ALLOW_PROVIDER_CALLS` | Enable external evaluation provider calls |
+| `EVALUATION_MAX_ESTIMATED_COST_USD` | Evaluation estimated-cost limit |
 
-See comments in `.env.example` for the full set of options and constraints.
+See `.env.example` for all available options and configuration constraints.
 
-## Security notes
+---
 
-- Keep secrets in environment variables or a secret manager; do not commit `.env`.
-- For production, use HTTPS, secure origins, remote HTTPS Qdrant with API-key protection, and managed secrets.
-- Local embedded Qdrant is intended for single-process development and must not be shared between server processes.
-- Uploaded files are limited to TXT, PDF, and DOCX and have validation/size limits; the project does not include antivirus scanning or OCR for scanned PDFs.
-- External answer providers receive the question and retrieved excerpts. Review their data policies before enabling them.
-- Authentication, tenant isolation, and caching reduce risk but are not a replacement for a deployment threat model or security audit.
+## Security Considerations
 
-## Testing & checks
+- Store secrets in environment variables or a dedicated secret manager.
+- Never commit `.env` files or API credentials.
+- Use HTTPS and secure origins for production deployments.
+- Configure remote Qdrant with HTTPS and API-key protection.
+- Do not share local embedded Qdrant storage between server processes.
+- Uploaded documents have format validation and size limits.
+- Antivirus scanning is not implemented.
+- OCR for scanned PDFs is not implemented.
+- External answer providers receive questions and retrieved document excerpts.
+- Review provider data policies before enabling external integrations.
+- Authentication and tenant isolation are not substitutes for a formal security audit.
 
-Backend (from root):
+---
+
+## Testing
+
+### Backend Tests
+
+Run from the repository root.
 
 ```powershell
 python -m pytest
+
 ruff check backend tests
+
 python -m compileall -q backend tests
+
 python -m backend.app.services.evaluation_cli --dataset synthetic-rag-v1 --k 1 3 5
 ```
 
-Frontend (from `frontend`):
+### Frontend Tests
+
+Run from the frontend directory.
 
 ```powershell
 npm ci
+
 npm test
+
 npm run lint
+
 npm run build
 ```
 
-Automated provider tests mock provider responses. They do not validate live credentials, provider availability, billing, or model quality.
+Automated provider tests use mocked provider responses. They do not verify live credentials, provider availability, billing, or model quality.
 
-## Known limitations
+---
 
-- Prototype status: no independent security audit, penetration test, or deployment load/resilience validation.
-- No SSO/OIDC, MFA, email verification, password reset, signing-key rotation, or enterprise identity lifecycle.
-- Public registration creates a new tenant; it does not join an existing tenant.
-- Existing corpus/vector data may require deliberate migration or re-indexing when tenant-scoped auth is enabled.
+## Known Limitations
+
+The project is currently a learning and portfolio prototype.
+
+### Infrastructure
+
+- No independent security audit or penetration testing.
+- No deployment load or resilience validation.
+- SQLite is currently used; PostgreSQL support is not implemented.
+- Local embedded Qdrant is intended for single-process development.
+- No distributed analytics.
+- No Docker or Docker Compose deployment files.
+- No centralized monitoring.
+- No automated backups or disaster-recovery configuration.
+
+### Authentication and Security
+
+- No SSO/OIDC integration.
+- No MFA.
+- No email verification.
+- No password-reset workflow.
+- No signing-key rotation.
+- No enterprise identity lifecycle management.
 - Audit events are not exported to a centralized SIEM.
-- Rate limiting is process-local and not shared across instances.
-- SQLite only; no PostgreSQL support or distributed analytics.
-- Local embedded Qdrant is single-process; production setup requires remote Qdrant.
-- No Docker/Compose deployment files, centralized monitoring, automated backups, or disaster-recovery configuration.
-- Retrieval, extractive answers, provider confidence, and cache similarity are not guarantees of factual correctness.
-- Model routing is deterministic but uses simple task/query cues and retrieval scores, not a learned complexity classifier. Budget preflight token counts are approximate and must not be interpreted as reported usage or billing.
-- BM25 currently scores the tenant- and permission-filtered Qdrant corpus by scrolling its stored chunk payloads; very large corpora should use a persistent lexical index. Cross-encoder reranking is disabled by default and requires the configured model to be available locally or downloadable in the runtime.
-- Legacy vector data may need re-indexing; there is no automatic migration for it.
+- Rate limiting is process-local.
+- Public registration creates a new tenant rather than joining an existing tenant.
 
-## Roadmap
+### Retrieval and Model Quality
 
-- Offline RAG evaluation suite (retrieval quality, citation quality, answer relevance)
-- Hybrid retrieval and reranking experiments
-- Cost, latency, and cache-hit comparison analytics
-- Better feedback and source-preview UX
+- Retrieval results do not guarantee factual correctness.
+- Extractive answers may not fully capture complex context.
+- Provider confidence and cache similarity are not guarantees of answer quality.
+- Model routing uses deterministic query cues and retrieval scores rather than a learned complexity classifier.
+- Budget preflight token estimates are approximate.
+- BM25 currently scores the tenant- and permission-filtered Qdrant corpus by scrolling stored chunk payloads. Large corpora would benefit from a persistent lexical index.
+- Cross-encoder reranking is disabled by default and requires the configured model to be available locally or downloadable.
+- Legacy vector data may require re-indexing.
+- No automatic migration for legacy vector data is implemented.
 
-## License
 
-No license file is currently specified in this repository. Add a LICENSE file before presenting the project as open source for reuse.
+
+---
+
+**Built as an exploration of Retrieval-Augmented Generation, semantic caching, hybrid retrieval, multi-tenant access control, and cost-aware AI engineering.**
