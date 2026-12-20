@@ -399,7 +399,7 @@ The query count is bounded between 1 and 5.
 
 Tenant, corpus-version, and allowed-document filters apply to every retrieval query. Fused results are permission-filtered again before reranking or compression.
 
-The original follow-up question is preserved in the rewritten search text. Semantic caching continues to use the original question.
+The original follow-up question is preserved in the rewritten search text. Follow-up questions rewritten from conversation context bypass the semantic cache, because the same wording can mean different things in different conversations. All other questions are cached by their original text.
 
 **Important limitations:**
 

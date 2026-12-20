@@ -22,6 +22,7 @@ from backend.app.models.auth import (
 )
 
 _password_hasher = PasswordHasher()
+_UNKNOWN_ACCOUNT_HASH = _password_hasher.hash(secrets.token_urlsafe(32))
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,14 @@ def verify_password(password_hash: str, password: str) -> bool:
         return _password_hasher.verify(password_hash, password)
     except (InvalidHashError, VerifyMismatchError):
         return False
+
+
+def verify_login(user: User | None, password: str) -> bool:
+    """Check credentials at equal cost for unknown accounts, so timing cannot reveal emails."""
+    if user is None:
+        verify_password(_UNKNOWN_ACCOUNT_HASH, password)
+        return False
+    return verify_password(user.password_hash, password) and user.is_active
 
 
 def record_audit(

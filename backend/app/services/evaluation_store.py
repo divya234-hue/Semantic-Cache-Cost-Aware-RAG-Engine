@@ -148,7 +148,7 @@ class EvaluationStore:
                 SELECT run_id, dataset_id, dataset_version, status, created_at,
                        completed_at, error_code, summary_json
                 FROM evaluation_runs WHERE tenant_id = ?
-                ORDER BY created_at DESC LIMIT ?
+                ORDER BY created_at DESC, rowid DESC LIMIT ?
                 """,
                 (tenant_id, limit),
             ).fetchall()
@@ -297,7 +297,7 @@ class EvaluationStore:
             """
             SELECT run_id FROM evaluation_runs
             WHERE tenant_id = ?
-            ORDER BY created_at DESC LIMIT -1 OFFSET ?
+            ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?
             """,
             (tenant_id, self.retention_runs),
         ).fetchall()
@@ -316,7 +316,7 @@ class EvaluationStore:
             DELETE FROM evaluation_runs
             WHERE tenant_id = ? AND run_id NOT IN (
                 SELECT run_id FROM evaluation_runs
-                WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?
+                WHERE tenant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
             )
             """,
             (tenant_id, tenant_id, self.retention_runs),

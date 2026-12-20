@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   rag: {
     listDocuments: vi.fn(),
     uploadDocument: vi.fn(),
+    deleteDocument: vi.fn(),
+    ask: vi.fn(),
     createIngestionJob: vi.fn(),
     getIngestionJob: vi.fn(),
     retryIngestionJob: vi.fn(),
@@ -182,6 +184,83 @@ describe('authentication UI', () => {
     expect(ragApi.createIngestionJob).toHaveBeenCalledOnce()
   })
 
+  it('re-indexes the remaining corpus after deleting a document', async () => {
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    vi.mocked(authApi.me).mockResolvedValue({ ...viewer, role: 'EDITOR' })
+    vi.mocked(ragApi.listDocuments).mockResolvedValue({
+      documents: ['a.docx', 'b.txt'].map((name) => ({
+        name,
+        path: name,
+        size_bytes: 10,
+        extension: name.slice(-4),
+        modified_at: 'now',
+        can_edit: true,
+      })),
+      total_count: 2,
+      corpus_dir: '/tenant/documents',
+    })
+    vi.mocked(ragApi.deleteDocument).mockResolvedValue({
+      filename: 'a.docx',
+      message: 'a.docx deleted',
+      reindex_required: true,
+    })
+    vi.mocked(ragApi.createIngestionJob).mockClear()
+    vi.mocked(ragApi.createIngestionJob).mockResolvedValue({
+      id: 'job-2',
+      status: 'completed',
+      progress: 100,
+      attempt_count: 1,
+      max_attempts: 3,
+      next_attempt_at: null,
+      documents_ingested: 1,
+      chunks_indexed: 4,
+      corpus_version: 'version-2',
+      error_code: null,
+      created_at: '2025-01-01T00:00:00Z',
+      updated_at: '2025-01-01T00:00:01Z',
+      completed_at: '2025-01-01T00:00:01Z',
+    })
+
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: /Documents/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete a.docx' }))
+
+    expect(await screen.findByText('Indexed 1 documents and 4 chunks.')).toBeTruthy()
+    expect(screen.getByText('a.docx deleted')).toBeTruthy()
+    expect(ragApi.createIngestionJob).toHaveBeenCalledOnce()
+  })
+
+  it('keeps conversation context within the API length limit', async () => {
+    vi.mocked(authApi.me).mockResolvedValue(viewer)
+    vi.mocked(ragApi.ask).mockResolvedValue({
+      status: 'supported',
+      answer: 'a'.repeat(2000),
+      citations: [],
+      provider: 'local-extractive',
+      cache_hit: false,
+      route: 'cheap',
+      escalated: false,
+      cost_usd: null,
+      input_tokens: null,
+      output_tokens: null,
+    })
+
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask your corpus' }))
+    for (let turn = 1; turn <= 5; turn += 1) {
+      fireEvent.change(screen.getByLabelText('Message your knowledge base'), {
+        target: { value: `${turn} ${'question '.repeat(100)}` },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(ragApi.ask).toHaveBeenCalledTimes(turn))
+      await screen.findByRole('button', { name: 'Send' })
+    }
+
+    const context = vi.mocked(ragApi.ask).mock.calls[4]?.[1] ?? []
+    expect(context).toHaveLength(8)
+    expect(context.reduce((total, turn) => total + turn.content.length, 0)).toBeLessThanOrEqual(3600)
+  })
+
   it('lets an admin run a dataset evaluation and view returned results', async () => {
     const admin: AuthUser = { ...viewer, role: 'ADMIN' }
     const detail = {
@@ -318,6 +397,16 @@ describe('authentication UI', () => {
       'Invalid email or password.',
     )
     await waitFor(() => expect(authApi.login).toHaveBeenCalledOnce())
+  })
+
+  it('returns to sign-in after signing out', async () => {
+    vi.mocked(authApi.me).mockResolvedValue(viewer)
+    vi.mocked(authApi.logout).mockResolvedValue(undefined)
+
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 
   it('returns to sign-in when the session-expired event is received', async () => {

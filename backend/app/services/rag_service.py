@@ -120,6 +120,7 @@ class RagService:
         adaptive_top_k_enabled: bool = True,
         contextual_compression_enabled: bool = True,
         multi_query_max_queries: int = 3,
+        default_tenant_id: str = "tenant-default",
     ) -> None:
         self.loader = loader
         self.chunker = chunker
@@ -141,6 +142,7 @@ class RagService:
         self.adaptive_top_k_enabled = adaptive_top_k_enabled
         self.contextual_compression_enabled = contextual_compression_enabled
         self.multi_query_max_queries = multi_query_max_queries
+        self.default_tenant_id = default_tenant_id
         self._tenant_locks: weakref.WeakValueDictionary[str, threading.RLock] = (
             weakref.WeakValueDictionary()
         )
@@ -167,7 +169,7 @@ class RagService:
             yield
 
     def tenant_documents_dir(self, tenant_id: str):
-        if not self.tenant_isolation_enabled and tenant_id == "tenant-default":
+        if not self.tenant_isolation_enabled and tenant_id == self.default_tenant_id:
             return self.loader.documents_dir
         tenant_key = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:32]
         return self.loader.documents_dir / "_tenants" / tenant_key
@@ -302,11 +304,25 @@ class RagService:
         exact_lookup = getattr(self.vector_store, "search_exact_cache", None)
         cache_write = getattr(self.vector_store, "upsert_cache", None)
         exact_write = getattr(self.vector_store, "upsert_exact_cache", None)
+        use_intelligence = (
+            self.retrieval_intelligence_enabled
+            if retrieval_intelligence_override is None
+            else retrieval_intelligence_override
+        )
+        rewritten_query = (
+            rewrite_query(query, conversation_context)
+            if use_intelligence and self.query_rewriting_enabled
+            else query
+        )
         cache_reason = "cache_disabled" if not self.semantic_cache_enabled else "not_found"
-        cache_status = "bypassed" if bypass_cache else "miss"
         if bypass_cache:
             cache_reason = "request_bypass"
-        elif self.semantic_cache_enabled and current_version:
+        elif rewritten_query != query:
+            # The answer depends on this conversation, so its wording alone is not a safe cache key.
+            bypass_cache = True
+            cache_reason = "conversation_context"
+        cache_status = "bypassed" if bypass_cache else "miss"
+        if not bypass_cache and self.semantic_cache_enabled and current_version:
             cache_allowed = not (
                 any(
                     function is not None and not self._accepts_keyword(function, "permission_scope")
@@ -401,16 +417,6 @@ class RagService:
         stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
         self._log_cache_decision(cache_status, cache_reason, tenant_id)
 
-        use_intelligence = (
-            self.retrieval_intelligence_enabled
-            if retrieval_intelligence_override is None
-            else retrieval_intelligence_override
-        )
-        rewritten_query = (
-            rewrite_query(query, conversation_context)
-            if use_intelligence and self.query_rewriting_enabled
-            else query
-        )
         search_queries = (
             generate_search_queries(
                 rewritten_query,
@@ -1020,29 +1026,24 @@ class RagService:
                 invalidate(tenant_id)
 
     def chunk_count(self, tenant_id: str) -> int:
-        with self.tenant_corpus_lock(tenant_id):
-            version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
-                tenant_id
-            )
-            count = getattr(self.vector_store, "chunk_count", None)
-            return count(tenant_id, version) if count is not None else 0
+        # Lock-free so dashboards stay responsive while an answer is being generated.
+        version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
+            tenant_id
+        )
+        count = getattr(self.vector_store, "chunk_count", None)
+        return count(tenant_id, version) if count is not None else 0
 
     def document_count(self, tenant_id: str) -> int:
-        with self.tenant_corpus_lock(tenant_id):
-            version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
-                tenant_id
-            )
-            if not version:
-                return 0
-            cached = self._indexed_document_counts.get(tenant_id)
-            if cached and cached[0] == version:
-                return cached[1]
-            count = getattr(self.vector_store, "document_count", None)
-            if count is None:
-                return 0
-            document_count = count(tenant_id, version)
-            self._indexed_document_counts[tenant_id] = (version, document_count)
-            return document_count
+        version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
+            tenant_id
+        )
+        if not version:
+            return 0
+        cached = self._indexed_document_counts.get(tenant_id)
+        if cached and cached[0] == version:
+            return cached[1]
+        count = getattr(self.vector_store, "document_count", None)
+        return count(tenant_id, version) if count is not None else 0
 
     def _cache_result(
         self,

@@ -21,7 +21,7 @@ import {
   UserRound,
   Zap,
 } from 'lucide-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AnswerCard } from './components/AnswerCard'
@@ -61,6 +61,13 @@ interface ActivityItem {
   detail: string
   time: Date
   icon: 'upload' | 'ask'
+}
+
+// The API accepts at most 3,600 characters across 4 question/answer turns (8 messages).
+const MAX_CONTEXT_MESSAGE_LENGTH = 450
+
+function contextText(value: string): string {
+  return Array.from(value).slice(0, MAX_CONTEXT_MESSAGE_LENGTH).join('')
 }
 
 function formatNumber(value: number): string {
@@ -345,11 +352,14 @@ function Workspace({
       const result = await ragApi.deleteDocument(document.name)
       setDeleteMessage(result.message)
       recordActivity('Document deleted', result.filename, 'upload')
-      await refreshDashboard()
+      setDeletingFilename(null)
+      // Deleting invalidates the whole tenant index, so rebuild it for the remaining documents.
+      if (result.reindex_required) await handleReindex()
     } catch (error) {
       setDeleteError(getApiErrorMessage(error))
     } finally {
       setDeletingFilename(null)
+      await refreshDashboard()
     }
   }
 
@@ -397,8 +407,8 @@ function Workspace({
         .filter((message) => message.status === 'answered' && message.answer)
         .slice(-4)
         .flatMap((message) => [
-          { role: 'user' as const, content: message.question.slice(0, 600) },
-          { role: 'assistant' as const, content: message.answer?.answer.slice(0, 600) ?? '' },
+          { role: 'user' as const, content: contextText(message.question) },
+          { role: 'assistant' as const, content: contextText(message.answer?.answer ?? '') },
         ])
       const answer = await ragApi.ask(question, conversationContext)
       setMessages((current) =>
@@ -1324,6 +1334,12 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => vo
   )
 }
 
+// Keep the mounted auth query so its observer re-renders, then drop the previous user's data.
+function endSession(queryClient: QueryClient) {
+  queryClient.setQueryData(['auth-user'], null)
+  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth-user' })
+}
+
 function App() {
   const queryClient = useQueryClient()
   const userQuery = useQuery<AuthUser | null>({
@@ -1334,7 +1350,7 @@ function App() {
   })
 
   useEffect(() => {
-    const handleExpired = () => queryClient.setQueryData(['auth-user'], null)
+    const handleExpired = () => endSession(queryClient)
     window.addEventListener('rag-session-expired', handleExpired)
     return () => window.removeEventListener('rag-session-expired', handleExpired)
   }, [queryClient])
@@ -1348,8 +1364,7 @@ function App() {
         user={userQuery.data}
         onLogout={() => {
           void authApi.logout().catch(() => undefined).finally(() => {
-            queryClient.clear()
-            queryClient.setQueryData(['auth-user'], null)
+            endSession(queryClient)
           })
         }}
       />

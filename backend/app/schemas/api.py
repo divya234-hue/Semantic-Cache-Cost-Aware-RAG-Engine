@@ -138,6 +138,7 @@ class DocumentUploadResponse(BaseModel):
 class DocumentDeleteResponse(BaseModel):
     filename: str
     message: str
+    reindex_required: bool = False
 
 
 class SystemSettingsResponse(BaseModel):

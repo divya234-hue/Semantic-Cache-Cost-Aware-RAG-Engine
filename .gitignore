@@ -28,6 +28,9 @@ htmlcov/
 data/qdrant_storage/
 data/cache/
 
+# Private tenant uploads
+data/documents/_tenants/
+
 # Logs
 *.log
 logs/

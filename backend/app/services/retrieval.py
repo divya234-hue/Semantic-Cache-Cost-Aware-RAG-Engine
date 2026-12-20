@@ -91,8 +91,8 @@ def bm25_rank(
     k1: float = 1.5,
     b: float = 0.75,
 ) -> list[RetrievedChunk]:
-    """Rank chunks with Okapi BM25; returns no results for tokenless queries."""
-    query_terms = set(_tokens(query))
+    """Rank chunks with Okapi BM25; returns no results without a meaningful query term."""
+    query_terms = set(_tokens(query)) - _QUERY_STOP_WORDS
     if not query_terms or not candidates or limit <= 0:
         return []
 

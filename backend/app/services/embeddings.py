@@ -2,10 +2,10 @@ from collections.abc import Sequence
 
 
 class SentenceTransformerEmbedder:
-    def __init__(self, model_name: str) -> None:
+    def __init__(self, model_name: str, device: str | None = None) -> None:
         from sentence_transformers import SentenceTransformer
 
-        self.model = SentenceTransformer(model_name)
+        self.model = SentenceTransformer(model_name, device=device)
         max_positions = getattr(
             self.model[0].auto_model.config,
             "max_position_embeddings",
@@ -20,7 +20,11 @@ class SentenceTransformerEmbedder:
 
     @property
     def dimension(self) -> int:
-        dimension = self.model.get_sentence_embedding_dimension()
+        # Renamed in newer sentence-transformers releases; older supported ones keep the old name.
+        get_dimension = getattr(self.model, "get_embedding_dimension", None) or (
+            self.model.get_sentence_embedding_dimension
+        )
+        dimension = get_dimension()
         if dimension is None:
             raise RuntimeError("The configured embedding model does not expose a vector size.")
         return dimension

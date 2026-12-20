@@ -54,6 +54,7 @@ export interface DocumentUploadResponse {
 export interface DocumentDeleteResponse {
   filename: string
   message: string
+  reindex_required?: boolean
 }
 
 export interface IngestResponse {
@@ -229,7 +230,7 @@ export interface EvaluationRunDetail extends EvaluationRunSummary {
   dataset_synthetic?: boolean
   configuration?: Record<string, unknown>
   stage_availability?: Record<string, string>
-  throughput_requests_per_second?: number | null
+  evaluation_cases_per_second?: number | null
   cache?: {
     decisions?: Record<string, number>
     generation_calls_avoided?: number
@@ -268,6 +269,10 @@ export interface EvaluationMetrics {
 export interface HealthResponse {
   status: 'ok' | 'ready'
 }
+
+// Local model generation and synchronous evaluation can far exceed the default timeout, and
+// changes to a workspace's documents wait for its running answer to finish.
+const LONG_REQUEST_TIMEOUT_MS = 10 * 60_000
 
 const client = axios.create({
   timeout: 30_000,
@@ -386,7 +391,7 @@ export const authApi = {
   ): Promise<void> {
     await client.put(`/api/v1/documents/${encodeURIComponent(filename)}/permissions`, {
       permissions,
-    })
+    }, { timeout: LONG_REQUEST_TIMEOUT_MS })
   },
 }
 
@@ -405,6 +410,7 @@ export const ragApi = {
     body.append('file', file)
     return (
       await client.post<DocumentUploadResponse>('/api/v1/documents/upload', body, {
+        timeout: LONG_REQUEST_TIMEOUT_MS,
         onUploadProgress: (event) => {
           onProgress?.(event.total ? Math.round((event.loaded / event.total) * 100) : null)
         },
@@ -415,6 +421,7 @@ export const ragApi = {
     return (
       await client.delete<DocumentDeleteResponse>(
         `/api/v1/documents/${encodeURIComponent(filename)}`,
+        { timeout: LONG_REQUEST_TIMEOUT_MS },
       )
     ).data
   },
@@ -447,7 +454,7 @@ export const ragApi = {
         query,
         top_k: 5,
         conversation_context: conversationContext,
-      })
+      }, { timeout: LONG_REQUEST_TIMEOUT_MS })
     ).data
   },
   async getMetrics(): Promise<MetricsSummary> {
@@ -494,7 +501,9 @@ export const ragApi = {
     compare_retrieval?: boolean
   }): Promise<EvaluationRunDetail> {
     return (
-      await client.post<EvaluationRunDetail>('/api/v1/evaluation/run', payload)
+      await client.post<EvaluationRunDetail>('/api/v1/evaluation/run', payload, {
+        timeout: LONG_REQUEST_TIMEOUT_MS,
+      })
     ).data
   },
 }

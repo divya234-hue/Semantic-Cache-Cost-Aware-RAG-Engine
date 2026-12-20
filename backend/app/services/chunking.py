@@ -32,16 +32,32 @@ class TextChunker:
         self.chunk_size_tokens = chunk_size_tokens
         self.overlap_tokens = overlap_tokens
 
+    def _tokenize(self, text: str) -> tuple[list[int], list[tuple[int, int]] | None]:
+        """Tokenize with source offsets when available.
+
+        Decoding token IDs is lossy for uncased models (case, decimals, punctuation), so chunks
+        are sliced from the original text whenever the tokenizer can report character offsets.
+        """
+        if getattr(self.tokenizer, "is_fast", False) and callable(self.tokenizer):
+            encoded = self.tokenizer(
+                text,
+                add_special_tokens=False,
+                truncation=False,
+                return_offsets_mapping=True,
+                verbose=False,
+            )
+            return list(encoded["input_ids"]), list(encoded["offset_mapping"])
+        return (
+            self.tokenizer.encode(text, add_special_tokens=False, truncation=False),
+            None,
+        )
+
     def split(
         self,
         document: LoadedDocument,
         corpus_version: str,
     ) -> list[DocumentChunk]:
-        token_ids = self.tokenizer.encode(
-            document.text,
-            add_special_tokens=False,
-            truncation=False,
-        )
+        token_ids, offsets = self._tokenize(document.text)
         if not token_ids:
             return []
 
@@ -49,11 +65,15 @@ class TextChunker:
         step = self.chunk_size_tokens - self.overlap_tokens
         for index, start in enumerate(range(0, len(token_ids), step)):
             chunk_tokens = token_ids[start : start + self.chunk_size_tokens]
-            text = self.tokenizer.decode(
-                chunk_tokens,
-                skip_special_tokens=True,
-                clean_up_tokenization_spaces=True,
-            ).strip()
+            if offsets is not None:
+                chunk_offsets = offsets[start : start + self.chunk_size_tokens]
+                text = document.text[chunk_offsets[0][0] : chunk_offsets[-1][1]].strip()
+            else:
+                text = self.tokenizer.decode(
+                    chunk_tokens,
+                    skip_special_tokens=True,
+                    clean_up_tokenization_spaces=True,
+                ).strip()
             if text:
                 chunks.append(
                     DocumentChunk(

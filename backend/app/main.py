@@ -31,23 +31,26 @@ logging.basicConfig(
 )
 
 
-class UploadSizeExceeded(Exception):
+# Every request other than a document upload is a small JSON or form payload.
+_MAX_REQUEST_BODY_BYTES = 1024 * 1024
+
+
+class RequestSizeExceeded(Exception):
     pass
 
 
-class UploadRequestSizeMiddleware:
+class RequestSizeLimitMiddleware:
     def __init__(self, app: ASGIApp, max_file_bytes: int) -> None:
         self.app = app
-        self.max_request_bytes = max_file_bytes + 1024 * 1024
+        self.max_upload_bytes = max_file_bytes + 1024 * 1024
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope["method"] != "POST"
-            or scope["path"] != "/api/v1/documents/upload"
-        ):
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+
+        is_upload = scope["method"] == "POST" and scope["path"] == "/api/v1/documents/upload"
+        max_request_bytes = self.max_upload_bytes if is_upload else _MAX_REQUEST_BODY_BYTES
 
         content_length = next(
             (
@@ -59,7 +62,7 @@ class UploadRequestSizeMiddleware:
         )
         if content_length is not None:
             try:
-                if int(content_length) > self.max_request_bytes:
+                if int(content_length) > max_request_bytes:
                     await self._reject(send)
                     return
             except ValueError:
@@ -72,20 +75,20 @@ class UploadRequestSizeMiddleware:
             nonlocal total_bytes
             message = await receive()
             total_bytes += len(message.get("body", b""))
-            if total_bytes > self.max_request_bytes:
-                raise UploadSizeExceeded
+            if total_bytes > max_request_bytes:
+                raise RequestSizeExceeded
             return message
 
         try:
             await self.app(scope, limited_receive, send)
-        except UploadSizeExceeded:
+        except RequestSizeExceeded:
             await self._reject(send)
 
     @staticmethod
     async def _reject(
         send: Send,
         status_code: int = 413,
-        body: bytes = b'{"detail":"Uploaded request exceeds the configured size limit."}',
+        body: bytes = b'{"detail":"The request exceeds the configured size limit."}',
     ) -> None:
         await send(
             {
@@ -114,7 +117,7 @@ def build_rag_service(
     settings: Settings,
     metrics_store: MetricsStore | None = None,
 ) -> RagService:
-    embedder = SentenceTransformerEmbedder(settings.embedding_model)
+    embedder = SentenceTransformerEmbedder(settings.embedding_model, settings.EMBEDDING_DEVICE)
     qdrant_path: str | None = None
     qdrant_url: str | None = None
     if settings.QDRANT_USE_LOCAL_STORAGE:
@@ -163,6 +166,7 @@ def build_rag_service(
         adaptive_top_k_enabled=settings.ADAPTIVE_TOP_K_ENABLED,
         contextual_compression_enabled=settings.CONTEXTUAL_COMPRESSION_ENABLED,
         multi_query_max_queries=settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
+        default_tenant_id=settings.DEFAULT_TENANT_ID,
     )
 
 
@@ -171,6 +175,7 @@ def create_app(
     service: RagService | None = None,
 ) -> FastAPI:
     app_settings = settings or Settings()
+    logging.getLogger().setLevel(app_settings.LOG_LEVEL)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -247,7 +252,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.add_middleware(
-        UploadRequestSizeMiddleware,
+        RequestSizeLimitMiddleware,
         max_file_bytes=app_settings.max_document_bytes,
     )
     app.add_middleware(

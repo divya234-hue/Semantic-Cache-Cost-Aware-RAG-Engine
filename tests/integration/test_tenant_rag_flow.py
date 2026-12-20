@@ -454,6 +454,11 @@ def test_docx_upload_duplicate_detection_and_document_versions(tmp_path: Path) -
         assert ingested.json()["documents_ingested"] == 1
         assert ingested.json()["chunks_indexed"] >= 1
 
+        deleted = client.delete("/api/v1/documents/rag.docx", headers=headers)
+        assert deleted.status_code == 200
+        assert deleted.json()["reindex_required"] is False
+        assert client.get("/api/v1/documents", headers=headers).json()["total_count"] == 0
+
 
 def test_async_ingestion_job_reports_progress_and_is_tenant_scoped(
     tmp_path: Path,
@@ -604,3 +609,13 @@ def test_changed_documents_request_one_follow_up_ingestion(tmp_path: Path, monke
         assert ingest_calls == 2
         assert job["corpus_version"] is not None
         assert service.vector_store.current_corpus_version("alpha") == job["corpus_version"]
+
+
+def test_settings_and_stats_work_before_the_first_ingestion(tmp_path: Path) -> None:
+    client, secret = _test_client(tmp_path)
+    headers = {"Authorization": f"Bearer {_token('brand-new', secret)}"}
+    with client:
+        for path in ("settings", "cache/stats", "metrics", "routing/status"):
+            response = client.get(f"/api/v1/{path}", headers=headers)
+            assert response.status_code == 200, path
+        assert client.get("/api/v1/settings", headers=headers).json()["corpus_version"] == "none"

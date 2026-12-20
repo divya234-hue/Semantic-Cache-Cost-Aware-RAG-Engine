@@ -27,6 +27,7 @@ from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader
 from backend.app.services.model_router import ModelRouter, ModelSpec
 from backend.app.services.rag_service import RagService
+from backend.app.services.retrieval import CrossEncoderReranker, Reranker
 
 logger = logging.getLogger(__name__)
 _DATASET_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
@@ -445,12 +446,14 @@ class EvaluationRunner:
         store: EvaluationBudgetStore,
         *,
         embedder: object | None = None,
+        reranker: Reranker | None = None,
         provider_factory=None,
         allow_provider_calls: bool = False,
     ) -> None:
         self.settings = settings
         self.store = store
         self.embedder = embedder
+        self.reranker = reranker
         self.provider_factory = provider_factory
         self.allow_provider_calls = allow_provider_calls
 
@@ -545,6 +548,7 @@ class EvaluationRunner:
                 tenant_isolation_enabled=True,
                 retrieval_candidate_multiplier=self.settings.RETRIEVAL_CANDIDATE_MULTIPLIER,
                 rrf_rank_constant=self.settings.RRF_RANK_CONSTANT,
+                reranker=self._reranker(),
                 retrieval_intelligence_enabled=self.settings.RETRIEVAL_INTELLIGENCE_ENABLED,
                 query_rewriting_enabled=self.settings.QUERY_REWRITING_ENABLED,
                 multi_query_retrieval_enabled=self.settings.MULTI_QUERY_RETRIEVAL_ENABLED,
@@ -923,6 +927,13 @@ class EvaluationRunner:
                 "case_results": case_results,
                 "elapsed_seconds": elapsed,
             }
+
+    def _reranker(self) -> Reranker | None:
+        if not self.settings.RERANKER_ENABLED:
+            return None
+        if self.reranker is None:
+            self.reranker = CrossEncoderReranker(self.settings.RERANKER_MODEL_NAME)
+        return self.reranker
 
     def _chunker(self, embedder: object) -> TextChunker:
         if hasattr(self, "_source_chunker"):

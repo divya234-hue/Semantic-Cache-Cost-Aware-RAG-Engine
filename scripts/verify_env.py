@@ -70,14 +70,13 @@ def check_directories() -> bool:
         "backend/app/repositories",
         "backend/app/schemas",
         "backend/app/services",
-        "dashboard",
+        "frontend/src",
         "data/documents",
         "evaluation/datasets",
         "evaluation/results",
         "scripts",
         "tests/unit",
         "tests/integration",
-        "docs",
     ]
     all_ok = True
     for rel_dir in expected_dirs:

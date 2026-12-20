@@ -32,6 +32,7 @@ from backend.app.services.auth_service import (
     rotate_refresh_session,
     utcnow,
     verify_csrf_token,
+    verify_login,
     verify_password,
 )
 
@@ -175,7 +176,7 @@ def login(
     _require_auth_secret(settings)
     email = form.username.strip().lower()
     user = db.scalar(select(User).where(func.lower(User.email) == email))
-    if user is None or not user.is_active or not verify_password(user.password_hash, form.password):
+    if not verify_login(user, form.password):
         _record_failed_login(db, email)
         raise HTTPException(
             status_code=401,

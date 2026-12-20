@@ -15,7 +15,7 @@ from docx.oxml.exceptions import InvalidXmlError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from lxml.etree import XMLSyntaxError
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import PyPdfError
 from qdrant_client.http.exceptions import (
     ApiException,
     ResponseHandlingException,
@@ -24,6 +24,7 @@ from qdrant_client.http.exceptions import (
 from sqlalchemy import case, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend.app.api.dependencies import AuthContext, CurrentUser, DatabaseSession
@@ -56,7 +57,11 @@ from backend.app.schemas.auth import (
 )
 from backend.app.services.answer_provider import ProviderBudgetExceededError, ProviderError
 from backend.app.services.auth_service import record_audit
-from backend.app.services.document_loader import DocumentLoadError, NoDocumentsFoundError
+from backend.app.services.document_loader import (
+    DocumentLoader,
+    DocumentLoadError,
+    NoDocumentsFoundError,
+)
 from backend.app.services.document_permissions import (
     can_edit_document,
     get_document_record,
@@ -100,6 +105,15 @@ def _is_safe_filename(filename: str) -> bool:
     ):
         return False
     return PureWindowsPath(filename).stem.upper() not in _WINDOWS_RESERVED_NAMES
+
+
+def _display_path(path: Path) -> str:
+    """Describe a storage location without disclosing the server's directory layout."""
+    if not path.is_absolute():
+        return path.as_posix()
+    if path.is_relative_to(Path.cwd()):
+        return path.relative_to(Path.cwd()).as_posix()
+    return path.name
 
 
 def get_rag_service(request: Request) -> RagService:
@@ -546,13 +560,13 @@ def get_system_settings(
         app_name=settings.APP_NAME,
         app_env=settings.APP_ENV,
         log_level=settings.LOG_LEVEL,
-        corpus_dir=str(service.tenant_documents_dir(tenant.tenant_id)),
-        corpus_version=service.vector_store.current_corpus_version(tenant.tenant_id)
+        corpus_dir=_display_path(service.tenant_documents_dir(tenant.tenant_id)),
+        corpus_version=(service.vector_store.current_corpus_version(tenant.tenant_id) or "none")
         if hasattr(service.vector_store, "current_corpus_version")
         else settings.CORPUS_VERSION,
         embedding_model=settings.embedding_model,
         embedding_dimension=settings.EMBEDDING_DIMENSION,
-        qdrant_local_path=str(settings.qdrant_path),
+        qdrant_local_path=_display_path(settings.qdrant_path),
         qdrant_collection=settings.qdrant_collection,
         semantic_cache_enabled=settings.SEMANTIC_CACHE_ENABLED,
         cache_threshold=settings.SEMANTIC_CACHE_THRESHOLD,
@@ -602,7 +616,9 @@ def list_documents(
                         version=record.version if record is not None else 1,
                     )
                 )
-    return DocumentListResponse(documents=docs, total_count=len(docs), corpus_dir=str(doc_dir))
+    return DocumentListResponse(
+        documents=docs, total_count=len(docs), corpus_dir=_display_path(doc_dir)
+    )
 
 
 @router.post("/api/v1/documents/upload", response_model=DocumentUploadResponse)
@@ -623,14 +639,15 @@ async def upload_document(
                 status_code=400,
                 detail="Upload exactly one document using the multipart field 'file'.",
             )
-        result = await _persist_document(file, settings, service, tenant, db)
+        # Parsing and the tenant lock can block for a long time; never do that on the event loop.
+        result = await run_in_threadpool(_persist_document, file, settings, service, tenant, db)
         metrics.record_cache_invalidation(tenant.tenant_id, "document_uploaded")
         return result
     finally:
         await form.close()
 
 
-async def _persist_document(
+def _persist_document(
     file: UploadFile,
     settings: Settings,
     service: RagService,
@@ -649,7 +666,7 @@ async def _persist_document(
 
     content = bytearray()
     while len(content) <= settings.max_document_bytes:
-        block = await file.read(min(64 * 1024, settings.max_document_bytes + 1 - len(content)))
+        block = file.file.read(min(64 * 1024, settings.max_document_bytes + 1 - len(content)))
         if not block:
             break
         content.extend(block)
@@ -672,7 +689,7 @@ async def _persist_document(
         try:
             if not PdfReader(io.BytesIO(content), strict=True).pages:
                 raise HTTPException(status_code=400, detail="The uploaded PDF has no pages.")
-        except (PdfReadError, ValueError) as exc:
+        except (PyPdfError, ValueError) as exc:
             raise HTTPException(
                 status_code=400, detail="The uploaded PDF file is malformed."
             ) from exc
@@ -709,10 +726,16 @@ async def _persist_document(
                 status_code=403,
                 detail="Symbolic-link documents cannot be replaced.",
             )
-        if target_path.exists() and not can_edit_document(db, tenant, filename):
+        replacing_existing = target_path.exists()
+        if replacing_existing and not can_edit_document(db, tenant, filename):
             raise HTTPException(
                 status_code=403,
                 detail="You do not have edit access to this document.",
+            )
+        if replacing_existing and target_path.resolve().name != filename:
+            raise HTTPException(
+                status_code=409,
+                detail="A document whose name differs only in letter case already exists.",
             )
         content_hash = hashlib.sha256(content).hexdigest()
         duplicate = db.scalar(
@@ -745,6 +768,7 @@ async def _persist_document(
             filename,
             tenant.user_id,
             content_hash=content_hash,
+            replacing_existing=replacing_existing,
         )
         record_audit(
             db,
@@ -771,7 +795,10 @@ def delete_document(
     metrics: Annotated[MetricsStore, Depends(get_metrics_store)],
     db: DatabaseSession,
 ) -> DocumentDeleteResponse:
-    if not _is_safe_filename(filename) or Path(filename).suffix.lower() not in {".txt", ".pdf"}:
+    if (
+        not _is_safe_filename(filename)
+        or Path(filename).suffix.lower() not in DocumentLoader.supported_suffixes
+    ):
         raise HTTPException(status_code=400, detail="A safe document filename is required.")
     with service.tenant_corpus_lock(tenant.tenant_id):
         doc_dir = settings.tenant_documents_dir(tenant.tenant_id)
@@ -783,13 +810,18 @@ def delete_document(
         target_path = raw_path.resolve()
         if target_path.parent != doc_dir.resolve():
             raise HTTPException(status_code=403, detail="Access denied.")
-        if not target_path.is_file():
+        # Case-insensitive filesystems also match other spellings, which have no document record.
+        if not target_path.is_file() or target_path.name != filename:
             raise HTTPException(status_code=404, detail="Document not found.")
         if not can_edit_document(db, tenant, filename):
             raise HTTPException(
                 status_code=403, detail="You do not have edit access to this document."
             )
         target_path.unlink()
+        reindex_required = any(
+            path.is_file() and path.suffix.lower() in DocumentLoader.supported_suffixes
+            for path in doc_dir.iterdir()
+        )
         service.invalidate_tenant(tenant.tenant_id)
         metrics.record_cache_invalidation(tenant.tenant_id, "document_deleted")
         record = get_document_record(db, tenant.tenant_id, filename)
@@ -807,6 +839,7 @@ def delete_document(
     return DocumentDeleteResponse(
         filename=filename,
         message=f"Document '{filename}' was deleted from the corpus.",
+        reindex_required=reindex_required,
     )
 
 
@@ -1001,6 +1034,7 @@ def run_evaluation(
             settings,
             store,
             embedder=service.embedder,
+            reranker=getattr(service, "reranker", None),
             allow_provider_calls=settings.EVALUATION_ALLOW_PROVIDER_CALLS,
         )
         try:

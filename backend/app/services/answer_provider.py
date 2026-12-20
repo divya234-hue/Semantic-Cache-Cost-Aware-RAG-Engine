@@ -13,6 +13,10 @@ from backend.app.models.domain import AnswerResult, RetrievedChunk
 
 _WORD_PATTERN = re.compile(r"[a-z0-9][a-z0-9'-]*", re.IGNORECASE)
 logger = logging.getLogger(__name__)
+# Bounds runaway generation, which small local models are prone to at temperature zero.
+_OLLAMA_MAX_OUTPUT_TOKENS = 2048
+# Share of the meaningful query terms one sentence must contain to count as evidence.
+_MIN_QUERY_TERM_COVERAGE = 0.2
 _STOP_WORDS = {
     "a",
     "an",
@@ -66,7 +70,7 @@ class ExtractiveAnswerProvider:
             for sentence_order, sentence in enumerate(sentences):
                 sentence_terms = {word.lower() for word in _WORD_PATTERN.findall(sentence)}
                 overlap = len(query_terms & sentence_terms)
-                if overlap:
+                if overlap and overlap / len(query_terms) >= _MIN_QUERY_TERM_COVERAGE:
                     ranked.append(
                         (
                             -overlap,
@@ -289,7 +293,12 @@ class RoutedAnswerProvider:
                 json={
                     "model": model,
                     "stream": False,
-                    "format": "json",
+                    "format": self._ollama_response_schema(chunks),
+                    "options": {
+                        "temperature": 0,
+                        "num_ctx": self._ollama_context_window(prompt),
+                        "num_predict": _OLLAMA_MAX_OUTPUT_TOKENS,
+                    },
                     "messages": [{"role": "user", "content": prompt}],
                 },
             )
@@ -320,6 +329,35 @@ class RoutedAnswerProvider:
                 self._optional_token_count(token_usage, "completion_tokens"),
             )
         return self._parse_content(content, chunks, model, usage)
+
+    @staticmethod
+    def _ollama_response_schema(chunks: Sequence[RetrievedChunk]) -> dict[str, object]:
+        """Constrain output so small local models cannot misspell or invent chunk IDs."""
+        return {
+            "type": "object",
+            "properties": {
+                "answer": {"type": "string"},
+                "source_chunk_ids": {
+                    "type": "array",
+                    "maxItems": len(chunks),
+                    "items": {
+                        "type": "string",
+                        "enum": [item.chunk.chunk_id for item in chunks],
+                    },
+                },
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            },
+            "required": ["answer", "source_chunk_ids", "confidence"],
+        }
+
+    @staticmethod
+    def _ollama_context_window(prompt: str) -> int:
+        """Fit the prompt plus output; Ollama silently truncates prompts beyond num_ctx."""
+        required_tokens = len(prompt) // 3 + _OLLAMA_MAX_OUTPUT_TOKENS
+        window = 8192
+        while window < required_tokens:
+            window *= 2
+        return window
 
     def _request_gemini(
         self,
@@ -387,22 +425,21 @@ class RoutedAnswerProvider:
     ) -> AnswerResult:
         data = json.loads(content)
         allowed_ids = {item.chunk.chunk_id for item in chunks}
-        answer = data["answer"]
+        answer = data["answer"] if data["answer"] is not None else ""
         source_ids = data["source_chunk_ids"]
         confidence = data["confidence"]
         if (
             not isinstance(answer, str)
-            or not answer.strip()
             or not isinstance(source_ids, list)
+            or (source_ids and not answer.strip())
             or any(not isinstance(item, str) or item not in allowed_ids for item in source_ids)
             or isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
             or not 0 <= confidence <= 1
         ):
             raise ValueError("Invalid answer-provider output.")
+        # No cited evidence is a valid abstention; RagService reports it as insufficient evidence.
         source_ids = list(dict.fromkeys(source_ids))
-        if not source_ids:
-            raise ValueError("Answer provider did not cite evidence.")
         return AnswerResult(
             answer=answer.strip(),
             source_chunk_ids=tuple(source_ids),

@@ -77,7 +77,10 @@ def record_document_owner(
     source_path: str,
     owner_user_id: str,
     content_hash: str | None = None,
+    *,
+    replacing_existing: bool = False,
 ) -> DocumentRecord:
+    """Record an upload; replacing a live document keeps its owner and permissions."""
     now = datetime.now(UTC)
     record = get_document_record(db, tenant_id, source_path)
     if record is None:
@@ -93,13 +96,15 @@ def record_document_owner(
         )
         db.add(record)
     else:
-        db.query(DocumentPermission).filter(DocumentPermission.document_id == record.id).delete(
-            synchronize_session=False
-        )
+        if not replacing_existing:
+            # The file is gone, so grants made for the old document must not apply to a new one.
+            db.query(DocumentPermission).filter(DocumentPermission.document_id == record.id).delete(
+                synchronize_session=False
+            )
+            record.owner_user_id = owner_user_id
         if content_hash is not None and record.content_hash != content_hash:
             record.version += 1
         record.content_hash = content_hash
-        record.owner_user_id = owner_user_id
         record.updated_at = now
     return record
 

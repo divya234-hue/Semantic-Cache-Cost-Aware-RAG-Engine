@@ -1,5 +1,6 @@
 import hashlib
 import math
+import threading
 import time
 import uuid
 from collections.abc import Sequence
@@ -9,6 +10,29 @@ from qdrant_client import QdrantClient, models
 
 from backend.app.models.domain import DocumentChunk, RetrievedChunk
 from backend.app.services.retrieval import bm25_rank
+
+
+class _SynchronizedClient:
+    """Serialize calls to embedded Qdrant, whose in-process storage is not thread-safe.
+
+    Tenants only lock their own corpus, so without this a write by one tenant can corrupt a
+    concurrent read or write by another.
+    """
+
+    def __init__(self, client: QdrantClient) -> None:
+        self._client = client
+        self._lock = threading.RLock()
+
+    def __getattr__(self, name: str) -> Any:
+        attribute = getattr(self._client, name)
+        if not callable(attribute):
+            return attribute
+
+        def synchronized(*args: Any, **kwargs: Any) -> Any:
+            with self._lock:
+                return attribute(*args, **kwargs)
+
+        return synchronized
 
 
 class QdrantVectorStore:
@@ -24,13 +48,25 @@ class QdrantVectorStore:
         if url:
             self.client = QdrantClient(url=url, api_key=api_key)
         elif path:
-            self.client = QdrantClient(path=path)
+            self.client = _SynchronizedClient(QdrantClient(path=path))
         else:
             raise ValueError("Either a local Qdrant path or a remote Qdrant URL is required.")
         self.collection_name = collection_name
         self.vector_size = vector_size
         self.cache_collection_name = cache_collection_name or f"{collection_name}_cache"
         self._current_corpus_versions: dict[str, str] = {}
+        self._collection_creation_lock = threading.Lock()
+
+    def _ensure_collection(self, collection_name: str) -> None:
+        with self._collection_creation_lock:
+            if not self.client.collection_exists(collection_name):
+                self.client.create_collection(
+                    collection_name=collection_name,
+                    vectors_config=models.VectorParams(
+                        size=self.vector_size,
+                        distance=models.Distance.COSINE,
+                    ),
+                )
 
     @property
     def _current_corpus_version(self) -> str | None:
@@ -45,14 +81,7 @@ class QdrantVectorStore:
     ) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("Each document chunk must have exactly one embedding.")
-        if not self.client.collection_exists(self.collection_name):
-            self.client.create_collection(
-                collection_name=self.collection_name,
-                vectors_config=models.VectorParams(
-                    size=self.vector_size,
-                    distance=models.Distance.COSINE,
-                ),
-            )
+        self._ensure_collection(self.collection_name)
 
         indexed_at = time.time_ns()
         points = [
@@ -381,31 +410,23 @@ class QdrantVectorStore:
     ) -> None:
         current_time = time.time()
         source_document_ids = self._source_document_ids(response)
-        if not self.client.collection_exists(self.cache_collection_name):
-            self.client.create_collection(
-                collection_name=self.cache_collection_name,
-                vectors_config=models.VectorParams(
-                    size=self.vector_size,
-                    distance=models.Distance.COSINE,
-                ),
-            )
-        else:
-            self.client.delete(
-                collection_name=self.cache_collection_name,
-                points_selector=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="tenant_id",
-                            match=models.MatchValue(value=tenant_id),
-                        ),
-                        models.FieldCondition(
-                            key="expires_at",
-                            range=models.Range(lt=current_time),
-                        ),
-                    ]
-                ),
-                wait=True,
-            )
+        self._ensure_collection(self.cache_collection_name)
+        self.client.delete(
+            collection_name=self.cache_collection_name,
+            points_selector=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="tenant_id",
+                        match=models.MatchValue(value=tenant_id),
+                    ),
+                    models.FieldCondition(
+                        key="expires_at",
+                        range=models.Range(lt=current_time),
+                    ),
+                ]
+            ),
+            wait=True,
+        )
         vector_fingerprint = hashlib.sha256(
             ",".join(format(value, ".9g") for value in vector).encode("ascii")
         ).hexdigest()
@@ -453,14 +474,7 @@ class QdrantVectorStore:
     ) -> None:
         current_time = time.time()
         source_document_ids = self._source_document_ids(response)
-        if not self.client.collection_exists(self.cache_collection_name):
-            self.client.create_collection(
-                collection_name=self.cache_collection_name,
-                vectors_config=models.VectorParams(
-                    size=self.vector_size,
-                    distance=models.Distance.COSINE,
-                ),
-            )
+        self._ensure_collection(self.cache_collection_name)
         normalized_query = " ".join(query.casefold().split())
         query_hash = hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()
         self.client.upsert(

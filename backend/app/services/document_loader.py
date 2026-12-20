@@ -8,7 +8,7 @@ from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.exceptions import InvalidXmlError
 from lxml.etree import XMLSyntaxError
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import PyPdfError
 
 from backend.app.models.domain import LoadedDocument
 
@@ -22,6 +22,7 @@ class NoDocumentsFoundError(Exception):
 
 
 class DocumentLoader:
+    tenants_dirname = "_tenants"
     supported_suffixes = {".txt", ".pdf", ".docx"}
 
     def __init__(self, documents_dir: Path, max_document_bytes: int) -> None:
@@ -37,7 +38,10 @@ class DocumentLoader:
         paths = sorted(
             path
             for path in self.documents_dir.rglob("*")
-            if path.is_file() and path.suffix.lower() in self.supported_suffixes
+            if path.is_file()
+            and path.suffix.lower() in self.supported_suffixes
+            # Other tenants' private corpora live below the shared root; never index them here.
+            and path.relative_to(self.documents_dir).parts[0] != self.tenants_dirname
         )
         for path in paths:
             relative_path = path.relative_to(self.documents_dir).as_posix()
@@ -58,7 +62,7 @@ class DocumentLoader:
             except (
                 OSError,
                 UnicodeDecodeError,
-                PdfReadError,
+                PyPdfError,
                 BadZipFile,
                 InvalidXmlError,
                 PackageNotFoundError,
