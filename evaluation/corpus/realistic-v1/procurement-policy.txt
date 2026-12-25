@@ -1,0 +1,9 @@
+Quillmere Procurement Policy
+
+Approval thresholds. Purchases under 1,000 USD need manager approval. Purchases from 1,000 USD to 10,000 USD need director approval. Purchases over 10,000 USD need three competitive quotes and approval from finance. Purchases over 100,000 USD also need approval from the Chief Financial Officer and a legal review.
+
+Vendor security. A new vendor must pass a security review, including a security questionnaire, before it may handle any customer data.
+
+Payment terms. Standard payment terms for vendors are net 45 days.
+
+Software. Software subscriptions must be purchased through procurement. Employees may not use personal cards for software purchases above 500 USD.

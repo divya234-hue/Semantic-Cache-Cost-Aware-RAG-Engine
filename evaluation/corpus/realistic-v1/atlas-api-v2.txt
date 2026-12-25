@@ -1,0 +1,17 @@
+Atlas API v2 Reference (deprecated)
+
+Status. Atlas API v2 is deprecated. Its sunset date is 30 June 2025, after which v2 requests return HTTP 410. New integrations must use Atlas API v3.
+
+Base URL. All v2 endpoints live under https://api.quillmere.example/v2.
+
+Authentication. Version 2 uses static API keys. Send the key in the X-Atlas-Key request header. Keys do not expire but can be revoked in the admin console.
+
+Rate limits. Version 2 allows 600 requests per minute per API key, with a burst allowance of 50 requests. Requests above the limit receive HTTP 429 with a Retry-After header.
+
+Pagination. List endpoints use offset and limit parameters. The maximum limit is 100 items per page.
+
+Payloads. The maximum request payload in v2 is 5 MB. Timestamps are returned as Unix epoch seconds.
+
+Webhooks. Version 2 webhooks are retried 3 times at fixed one-minute intervals. Webhook payloads in v2 are not signed.
+
+Errors. Errors are returned as a JSON object with a code and a message field.

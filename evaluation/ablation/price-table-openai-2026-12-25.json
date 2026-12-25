@@ -1,0 +1,10 @@
+{
+ "description": "OpenAI standard-tier list prices, USD per 1M tokens (gpt-5.4-nano / gpt-5.4-mini / gpt-6.3-astra)",
+ "source": "https://developers.openai.com/api/docs/pricing",
+ "retrieved": "2026-12-25",
+ "tiers": {
+  "economy": {"model": "gpt-5.4-nano", "input": 0.20, "output": 1.25},
+  "standard": {"model": "gpt-5.4-mini", "input": 0.75, "output": 4.50},
+  "premium": {"model": "gpt-6.3-astra", "input": 8.00, "output": 40.00}
+ }
+}

@@ -1,0 +1,11 @@
+Quillmere Customer Support and Service Level Agreement
+
+Support response times. Starter customers receive email support with a first response within 2 business days. Team customers receive a first response within 8 business hours. Enterprise customers receive a first response within 1 hour, 24 hours a day, for priority 1 issues, and within 4 hours for priority 2 issues.
+
+Uptime commitments. The monthly uptime commitment is 99.95 percent for Enterprise and 99.9 percent for Team. The Starter plan has no uptime commitment.
+
+Service credits. If monthly uptime falls below the commitment, the customer receives a service credit of 10 percent of that month's fee. If uptime falls below 99.0 percent, the credit is 25 percent. Customers must request a credit within 30 days of the end of the affected month. Service credits are the only remedy for missed uptime commitments.
+
+Enterprise extras. Enterprise customers get a dedicated shared chat channel and a named technical account manager.
+
+Exclusions. Scheduled maintenance announced at least 48 hours in advance does not count as downtime.

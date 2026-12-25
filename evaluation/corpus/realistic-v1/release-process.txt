@@ -1,0 +1,13 @@
+Quillmere Release Process
+
+Release train. Quillmere ships a weekly release every Tuesday. Code freeze for the weekly release is Monday at 12:00 UTC.
+
+Staged rollout. Each release rolls out in stages: 1 percent of traffic for 2 hours, then 10 percent for 24 hours, then 50 percent, and finally 100 percent.
+
+Automatic rollback. A release is rolled back automatically if the error rate exceeds 2 percent or if p95 latency rises more than 30 percent above the baseline during any stage.
+
+Hotfixes. Hotfixes may ship at any time with approval from the release manager. A hotfix still needs at least 1 code review.
+
+Feature flags. Feature flags must be removed within 90 days of reaching 100 percent rollout.
+
+Holiday freeze. There are no regular releases between 20 December and 3 January. Only hotfixes may ship during the holiday freeze.

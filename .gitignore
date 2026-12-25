@@ -28,7 +28,12 @@ htmlcov/
 data/qdrant_storage/
 data/cache/
 
-# Private tenant uploads
+# Uploaded documents are private. Only the bundled sample .txt files are tracked;
+# anything else dropped into data/documents (PDFs, DOCX, tenant uploads) stays local.
+data/documents/*
+!data/documents/document-processing.txt
+!data/documents/local-operations.txt
+!data/documents/rag-basics.txt
 data/documents/_tenants/
 
 # Logs

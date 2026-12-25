@@ -1,0 +1,15 @@
+Quillmere Systems Data Retention Policy
+
+Logs. Application logs are retained for 30 days. Security audit logs are retained for 400 days so that a full year can be reviewed.
+
+Backups. Production databases are backed up daily. Daily backups are kept for 35 days. Weekly backups are kept for 1 year. Backups are restored in a test environment every quarter to confirm they work.
+
+Customer data after termination. When a customer contract ends, the customer's data is deleted from production systems within 30 days. Copies in backups expire through normal backup rotation within a further 35 days.
+
+Support records. Support tickets are retained for 3 years after they are closed.
+
+Encryption. Data at rest is encrypted with AES-256. Data in transit uses TLS 1.2 or later.
+
+Data residency. Data for customers in the European Union is stored in the Frankfurt region. Data for customers in the United States is stored in the Oregon region.
+
+Legal hold. The legal team can suspend deletion for specific records under a legal hold.

@@ -1,0 +1,69 @@
+# Local, single-host deployment: frontend (nginx) -> backend (FastAPI) -> Qdrant server.
+# Only the frontend is published, on 127.0.0.1. This runs in APP_ENV=development over plain
+# HTTP (non-Secure cookies); production mode requires HTTPS Qdrant with an API key and HTTPS
+# origins, which this file does not set up.
+#
+# Required: AUTH_SECRET_KEY (32+ characters) in the shell environment or in ./.env, e.g.
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+name: semantic-cache-rag
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.1
+    restart: unless-stopped
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      AUTHENTICATION_REQUIRED: "true"
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?Set AUTH_SECRET_KEY (32+ characters) before starting}
+      CORS_ALLOWED_ORIGINS: '["http://localhost:${FRONTEND_PORT:-8080}","http://127.0.0.1:${FRONTEND_PORT:-8080}"]'
+      QDRANT_USE_LOCAL_STORAGE: "false"
+      QDRANT_URL: http://qdrant:6333
+      HF_HUB_OFFLINE: "1"
+      # Compose also reads ./.env for these ${...} values, so a local .env with
+      # LLM_PROVIDER=ollama switches the container to Ollama too. The model names go with
+      # it; blank names fall back to CHEAP_MODEL_NAME / STRONG_MODEL_NAME.
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      CHEAP_MODEL_NAME: ${CHEAP_MODEL_NAME:-mock-cheap}
+      STRONG_MODEL_NAME: ${STRONG_MODEL_NAME:-mock-strong}
+      ECONOMY_MODEL_NAME: ${ECONOMY_MODEL_NAME:-}
+      STANDARD_MODEL_NAME: ${STANDARD_MODEL_NAME:-}
+      PREMIUM_MODEL_NAME: ${PREMIUM_MODEL_NAME:-}
+      # Ollama on the host machine (Docker Desktop name; on Linux add an extra_hosts entry).
+      # A separate variable, because OLLAMA_BASE_URL in a local .env usually points at
+      # localhost, which inside the container is the container itself.
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - backend-data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+
+volumes:
+  qdrant-data:
+  backend-data:

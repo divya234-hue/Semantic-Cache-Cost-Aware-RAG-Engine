@@ -1,0 +1,468 @@
+{
+  "date": "2026-12-25",
+  "dataset": "semantic-cache-pairs-entities-v1",
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "paraphrase_pairs": 8,
+  "near_miss_pairs": 24,
+  "thresholds": [
+    {
+      "threshold": 0.8,
+      "true_hit_rate_no_guard": 1.0,
+      "false_hit_rate_no_guard": 0.125,
+      "false_hits_no_guard": 3,
+      "true_hit_rate_with_guard": 1.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.82,
+      "true_hit_rate_no_guard": 0.75,
+      "false_hit_rate_no_guard": 0.125,
+      "false_hits_no_guard": 3,
+      "true_hit_rate_with_guard": 0.75,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.84,
+      "true_hit_rate_no_guard": 0.625,
+      "false_hit_rate_no_guard": 0.041666666666666664,
+      "false_hits_no_guard": 1,
+      "true_hit_rate_with_guard": 0.625,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.86,
+      "true_hit_rate_no_guard": 0.375,
+      "false_hit_rate_no_guard": 0.041666666666666664,
+      "false_hits_no_guard": 1,
+      "true_hit_rate_with_guard": 0.375,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.88,
+      "true_hit_rate_no_guard": 0.375,
+      "false_hit_rate_no_guard": 0.041666666666666664,
+      "false_hits_no_guard": 1,
+      "true_hit_rate_with_guard": 0.375,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.9,
+      "true_hit_rate_no_guard": 0.375,
+      "false_hit_rate_no_guard": 0.041666666666666664,
+      "false_hits_no_guard": 1,
+      "true_hit_rate_with_guard": 0.375,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.92,
+      "true_hit_rate_no_guard": 0.25,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.25,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.94,
+      "true_hit_rate_no_guard": 0.125,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.125,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.96,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.98,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    }
+  ],
+  "recommended_threshold": 0.8,
+  "pairs": [
+    {
+      "pair_id": "en01",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "Who approves expenses for Priya Sharma?",
+      "incoming": "Who approves expenses for Daniel Okafor?",
+      "similarity": 0.6265991863176571,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "en02",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "What is Maria Lopez's annual leave balance?",
+      "incoming": "What is Tom Becker's annual leave balance?",
+      "similarity": 0.557658266273221,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "en04",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "Who is Rahul Verma's manager?",
+      "incoming": "Who is Emma Wilson's manager?",
+      "similarity": 0.41487752566545005,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "en05",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "What projects is Chen Wei assigned to?",
+      "incoming": "What projects is Sara Nilsson assigned to?",
+      "similarity": 0.45084313827227496,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "en07",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "What is the phone extension for Hannah Schmidt?",
+      "incoming": "What is the phone extension for Kenji Tanaka?",
+      "similarity": 0.5894138431276195,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "en08",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "Which laptop was issued to Noah Fischer?",
+      "incoming": "Which laptop was issued to Leila Haddad?",
+      "similarity": 0.6011016795210682,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep01",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "What is the hotel limit in Berlin?",
+      "incoming": "What is the hotel limit in Madrid?",
+      "similarity": 0.7845423548691624,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep02",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "What are the office hours in the Lisbon office?",
+      "incoming": "What are the office hours in the Dublin office?",
+      "similarity": 0.7692368450484728,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep04",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "What is the meal allowance in Tokyo?",
+      "incoming": "What is the meal allowance in Singapore?",
+      "similarity": 0.7828399026209518,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep05",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "Where do employees in Bangalore park?",
+      "incoming": "Where do employees in Pune park?",
+      "similarity": 0.7868440659253817,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep07",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "Who is the facilities contact for the Austin warehouse?",
+      "incoming": "Who is the facilities contact for the Denver warehouse?",
+      "similarity": 0.6920783807498241,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep08",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "Which data center hosts customers in Frankfurt?",
+      "incoming": "Which data center hosts customers in Paris?",
+      "similarity": 0.8276880579982937,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep01",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "What is the rate limit for the Atlas API?",
+      "incoming": "What is the rate limit for the Beacon API?",
+      "similarity": 0.6257138027078155,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep02",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "How do I reset my password in Salesforce?",
+      "incoming": "How do I reset my password in Workday?",
+      "similarity": 0.7503203103155415,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep04",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "How long is the warranty on the Model S scanner?",
+      "incoming": "How long is the warranty on the Model X scanner?",
+      "similarity": 0.9155842288179569,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep05",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "Who owns the billing service?",
+      "incoming": "Who owns the search service?",
+      "similarity": 0.545002653469408,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep07",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "What is the uptime target for the Orbit dashboard?",
+      "incoming": "What is the uptime target for the Nova dashboard?",
+      "similarity": 0.7866141460167394,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ep08",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "Which browsers does the Harbor app support?",
+      "incoming": "Which browsers does the Lantern app support?",
+      "similarity": 0.6912973543727137,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "entity_differs"
+      ]
+    },
+    {
+      "pair_id": "ed01",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "Who leads the finance team?",
+      "incoming": "Who leads the legal team?",
+      "similarity": 0.5668615378029574,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ed02",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "What is the on-call rotation for the platform team?",
+      "incoming": "What is the on-call rotation for the data team?",
+      "similarity": 0.8306032224186337,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ed04",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "How many people work in customer support?",
+      "incoming": "How many people work in human resources?",
+      "similarity": 0.5734416672959086,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ed05",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "Where does the design team sit?",
+      "incoming": "Where does the security team sit?",
+      "similarity": 0.6154881509955334,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ed07",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "What are the quarterly goals for the product team?",
+      "incoming": "What are the quarterly goals for the research team?",
+      "similarity": 0.7930930979819502,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ed08",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "Which tools does the recruiting team use?",
+      "incoming": "Which tools does the procurement team use?",
+      "similarity": 0.6541330734172403,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "ep01",
+      "label": "paraphrase",
+      "category": "name",
+      "cached": "Who approves expenses for Priya Sharma?",
+      "incoming": "Who signs off on Priya Sharma's expenses?",
+      "similarity": 0.8374447492979615,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep02",
+      "label": "paraphrase",
+      "category": "name",
+      "cached": "Who is Rahul Verma's manager?",
+      "incoming": "Who does Rahul Verma report to?",
+      "similarity": 0.8023449752272853,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep04",
+      "label": "paraphrase",
+      "category": "place",
+      "cached": "What is the hotel limit in Berlin?",
+      "incoming": "How much can I spend on a hotel in Berlin?",
+      "similarity": 0.8004748405716654,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep05",
+      "label": "paraphrase",
+      "category": "place",
+      "cached": "What is the meal allowance in Tokyo?",
+      "incoming": "How much is the daily food allowance in Tokyo?",
+      "similarity": 0.9201260311362958,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep07",
+      "label": "paraphrase",
+      "category": "product",
+      "cached": "How do I request access to Jira?",
+      "incoming": "How can I get access to Jira?",
+      "similarity": 0.9544591789057889,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep08",
+      "label": "paraphrase",
+      "category": "product",
+      "cached": "What does the Team plan include?",
+      "incoming": "What features come with the Team plan?",
+      "similarity": 0.8508656822919124,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep10",
+      "label": "paraphrase",
+      "category": "department",
+      "cached": "Who leads the finance team?",
+      "incoming": "Who is the head of the finance team?",
+      "similarity": 0.9184031202535676,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep11",
+      "label": "paraphrase",
+      "category": "department",
+      "cached": "Where does the design team sit?",
+      "incoming": "Where is the design team located in the office?",
+      "similarity": 0.859351395032179,
+      "guard_compatible": true,
+      "guard_reasons": []
+    }
+  ]
+}

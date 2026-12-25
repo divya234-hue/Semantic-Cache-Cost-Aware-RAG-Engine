@@ -1,0 +1,262 @@
+{
+  "date": "2026-12-25",
+  "dataset": "semantic-cache-pairs-entities-holdout-v1",
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "paraphrase_pairs": 4,
+  "near_miss_pairs": 12,
+  "thresholds": [
+    {
+      "threshold": 0.8,
+      "true_hit_rate_no_guard": 1.0,
+      "false_hit_rate_no_guard": 0.3333333333333333,
+      "false_hits_no_guard": 4,
+      "true_hit_rate_with_guard": 1.0,
+      "false_hit_rate_with_guard": 0.3333333333333333,
+      "false_hits_with_guard": 4
+    },
+    {
+      "threshold": 0.82,
+      "true_hit_rate_no_guard": 1.0,
+      "false_hit_rate_no_guard": 0.3333333333333333,
+      "false_hits_no_guard": 4,
+      "true_hit_rate_with_guard": 1.0,
+      "false_hit_rate_with_guard": 0.3333333333333333,
+      "false_hits_with_guard": 4
+    },
+    {
+      "threshold": 0.84,
+      "true_hit_rate_no_guard": 0.75,
+      "false_hit_rate_no_guard": 0.25,
+      "false_hits_no_guard": 3,
+      "true_hit_rate_with_guard": 0.75,
+      "false_hit_rate_with_guard": 0.25,
+      "false_hits_with_guard": 3
+    },
+    {
+      "threshold": 0.86,
+      "true_hit_rate_no_guard": 0.25,
+      "false_hit_rate_no_guard": 0.16666666666666666,
+      "false_hits_no_guard": 2,
+      "true_hit_rate_with_guard": 0.25,
+      "false_hit_rate_with_guard": 0.16666666666666666,
+      "false_hits_with_guard": 2
+    },
+    {
+      "threshold": 0.88,
+      "true_hit_rate_no_guard": 0.25,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.25,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.9,
+      "true_hit_rate_no_guard": 0.25,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.25,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.92,
+      "true_hit_rate_no_guard": 0.25,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.25,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.94,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.96,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.98,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.0,
+      "false_hits_no_guard": 0,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    }
+  ],
+  "recommended_threshold": 0.88,
+  "pairs": [
+    {
+      "pair_id": "en03",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "When did Aisha Khan join the company?",
+      "incoming": "When did Lucas Martin join the company?",
+      "similarity": 0.3474631445938664,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "en06",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "Does Olivia Brown have production access?",
+      "incoming": "Does Mateo Rossi have production access?",
+      "similarity": 0.499139914984541,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "en09",
+      "label": "near_miss",
+      "category": "name",
+      "cached": "How many vacation days has Arjun Mehta taken this year?",
+      "incoming": "How many vacation days has Sofia Garcia taken this year?",
+      "similarity": 0.4493818309226534,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep03",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "Which public holidays apply to staff in Canada?",
+      "incoming": "Which public holidays apply to staff in Australia?",
+      "similarity": 0.8519569544076063,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep06",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "What is the parental leave policy in Sweden?",
+      "incoming": "What is the parental leave policy in Italy?",
+      "similarity": 0.8222600518708725,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep09",
+      "label": "near_miss",
+      "category": "place",
+      "cached": "How much is the commuter subsidy in London?",
+      "incoming": "How much is the commuter subsidy in Manchester?",
+      "similarity": 0.8748295691179149,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep03",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "What does the Team plan include?",
+      "incoming": "What does the Business plan include?",
+      "similarity": 0.6195768115746033,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep06",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "How do I request access to Jira?",
+      "incoming": "How do I request access to Confluence?",
+      "similarity": 0.45738450515791235,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep09",
+      "label": "near_miss",
+      "category": "product",
+      "cached": "What is the storage limit on the Pro plan?",
+      "incoming": "What is the storage limit on the Starter plan?",
+      "similarity": 0.7415041747037245,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ed03",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "What is the training budget for the sales department?",
+      "incoming": "What is the training budget for the marketing department?",
+      "similarity": 0.8730293526372258,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ed06",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "Who approves hiring in engineering?",
+      "incoming": "Who approves hiring in operations?",
+      "similarity": 0.7680125736552909,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ed09",
+      "label": "near_miss",
+      "category": "department",
+      "cached": "When is the all-hands for the analytics group?",
+      "incoming": "When is the all-hands for the infrastructure group?",
+      "similarity": 0.5860299542448052,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep03",
+      "label": "paraphrase",
+      "category": "name",
+      "cached": "When did Aisha Khan join the company?",
+      "incoming": "What was Aisha Khan's start date?",
+      "similarity": 0.8388388988614964,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep06",
+      "label": "paraphrase",
+      "category": "place",
+      "cached": "Which public holidays apply to staff in Canada?",
+      "incoming": "What are the public holidays for Canadian staff?",
+      "similarity": 0.9249692152836448,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep09",
+      "label": "paraphrase",
+      "category": "product",
+      "cached": "Who owns the billing service?",
+      "incoming": "Which team is responsible for the billing service?",
+      "similarity": 0.8400973776816855,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "ep12",
+      "label": "paraphrase",
+      "category": "department",
+      "cached": "Which tools does the recruiting team use?",
+      "incoming": "What tools do recruiters use?",
+      "similarity": 0.8477832899130151,
+      "guard_compatible": true,
+      "guard_reasons": []
+    }
+  ]
+}

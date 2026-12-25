@@ -1,0 +1,13 @@
+Quillmere Engineering Onboarding Guide
+
+Before day one. Accounts for email, chat, source control and single sign-on are created before a new engineer's first day. Each engineer chooses either a MacBook Pro or a Linux ThinkPad laptop.
+
+First week. New engineers must complete security awareness training within their first 3 working days. Every new engineer is assigned an onboarding buddy from their team. The goal is to merge a first pull request within 5 working days.
+
+Development environment. The local development environment is started with the command qm dev up. It runs all core services in containers.
+
+Code review. Changes to services need 2 approving reviews before merging. Documentation-only changes need 1 approving review.
+
+Production access. New engineers do not receive production access during their first 30 days. After 30 days, production access is granted once they have completed one week of on-call shadowing.
+
+Check-ins. Managers hold onboarding check-ins at 30, 60 and 90 days.

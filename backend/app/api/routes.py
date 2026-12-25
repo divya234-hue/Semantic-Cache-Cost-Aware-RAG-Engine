@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 import hashlib
 import io
@@ -29,7 +30,13 @@ from starlette.datastructures import UploadFile
 
 from backend.app.api.dependencies import AuthContext, CurrentUser, DatabaseSession
 from backend.app.core.config import Settings
-from backend.app.models.auth import DocumentPermission, DocumentRecord, IngestionJob, UserRole
+from backend.app.models.auth import (
+    DocumentPermission,
+    DocumentRecord,
+    IngestionJob,
+    User,
+    UserRole,
+)
 from backend.app.schemas.api import (
     AskRequest,
     AskResponse,
@@ -78,7 +85,7 @@ from backend.app.services.ingestion_worker import (
     new_ingestion_job,
 )
 from backend.app.services.metrics_store import MetricsStore
-from backend.app.services.rag_service import RagService
+from backend.app.services.rag_service import ConcurrentUpdateError, RagService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -480,6 +487,27 @@ def retry_ingestion_job(
     return _ingestion_job_response(job)
 
 
+def _permission_refresher(request: Request, tenant: AuthContext):
+    """Re-read the caller's permissions in a fresh session, after a concurrent change."""
+
+    def refresh() -> tuple[list[str] | None, str]:
+        with request.app.state.db_session_factory() as session:
+            context = tenant
+            if not tenant.legacy:
+                user = session.scalar(
+                    select(User).where(
+                        User.id == tenant.user_id,
+                        User.tenant_id == tenant.tenant_id,
+                    )
+                )
+                if user is None or not user.is_active:
+                    return [], f"revoked:{tenant.tenant_id}:{tenant.user_id}"
+                context = dataclasses.replace(tenant, role=UserRole(user.role))
+            return permitted_document_ids(session, context), permission_scope(session, context)
+
+    return refresh
+
+
 @router.post("/api/v1/ask", response_model=AskResponse)
 def ask(
     payload: AskRequest,
@@ -510,7 +538,15 @@ def ask(
             task_type=payload.task_type,
             request_id=request_id,
             conversation_context=[turn.model_dump() for turn in payload.conversation_context],
+            refresh_permissions=_permission_refresher(request, tenant),
         )
+    except ConcurrentUpdateError as exc:
+        logger.info("Documents or permissions changed while answering; asking client to retry.")
+        raise HTTPException(
+            status_code=503,
+            detail="The documents or permissions changed while answering. Please retry.",
+            headers={"Retry-After": "1"},
+        ) from exc
     except ProviderBudgetExceededError as exc:
         logger.warning("Model routing could not satisfy the configured cost budget.")
         raise HTTPException(

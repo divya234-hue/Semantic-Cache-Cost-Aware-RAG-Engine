@@ -1,0 +1,2109 @@
+{
+ "date": "2026-12-25",
+ "summary": {
+  "routed": 100,
+  "not_routed": 1,
+  "tiers": {
+   "economy": 0,
+   "standard": 87,
+   "premium": 13
+  },
+  "distribution": {
+   "all": {
+    "n": 100,
+    "min": 0.14181192468082618,
+    "p10": 0.2617853798610072,
+    "p25": 0.3011238607426725,
+    "median": 0.3511033499458755,
+    "p75": 0.4408521514300184,
+    "p90": 0.5472646471944436,
+    "max": 0.6871240311208894
+   },
+   "answerable": {
+    "n": 93,
+    "min": 0.18440339745746892,
+    "p10": 0.26381694859941957,
+    "p25": 0.3011238607426725,
+    "median": 0.3480291468083314,
+    "p75": 0.4352037882313746,
+    "p90": 0.5472646471944436,
+    "max": 0.6871240311208894
+   },
+   "unanswerable": {
+    "n": 7,
+    "min": 0.14181192468082618,
+    "p10": 0.2460678051153328,
+    "p25": 0.3826817223273172,
+    "median": 0.44250601043671095,
+    "p75": 0.5128353535409613,
+    "p90": 0.5128353535409613,
+    "max": 0.6588003754922584
+   }
+  },
+  "bins": [
+   {
+    "low": 0.0,
+    "high": 0.25,
+    "n": 7,
+    "top1_correct": 5,
+    "labelled": 5
+   },
+   {
+    "low": 0.25,
+    "high": 0.3,
+    "n": 17,
+    "top1_correct": 16,
+    "labelled": 17
+   },
+   {
+    "low": 0.3,
+    "high": 0.35,
+    "n": 25,
+    "top1_correct": 23,
+    "labelled": 25
+   },
+   {
+    "low": 0.35,
+    "high": 0.4,
+    "n": 19,
+    "top1_correct": 17,
+    "labelled": 18
+   },
+   {
+    "low": 0.4,
+    "high": 0.45,
+    "n": 8,
+    "top1_correct": 6,
+    "labelled": 7
+   },
+   {
+    "low": 0.45,
+    "high": 0.5,
+    "n": 3,
+    "top1_correct": 1,
+    "labelled": 2
+   },
+   {
+    "low": 0.5,
+    "high": 0.55,
+    "n": 11,
+    "top1_correct": 10,
+    "labelled": 10
+   },
+   {
+    "low": 0.55,
+    "high": 0.6,
+    "n": 5,
+    "top1_correct": 3,
+    "labelled": 5
+   },
+   {
+    "low": 0.6,
+    "high": 1.0,
+    "n": 5,
+    "top1_correct": 2,
+    "labelled": 4
+   }
+  ],
+  "simple_questions": 55,
+  "simple_question_signals": {
+   "multi_document_context": 55,
+   "weak_context": 51
+  },
+  "sweep": [
+   {
+    "threshold": 0.0,
+    "admitted": 55,
+    "share_of_dev": 0.55,
+    "top1_correct": 40,
+    "labelled": 48,
+    "unanswerable": 7
+   },
+   {
+    "threshold": 0.25,
+    "admitted": 50,
+    "share_of_dev": 0.5,
+    "top1_correct": 37,
+    "labelled": 45,
+    "unanswerable": 5
+   },
+   {
+    "threshold": 0.3,
+    "admitted": 42,
+    "share_of_dev": 0.42,
+    "top1_correct": 30,
+    "labelled": 37,
+    "unanswerable": 5
+   },
+   {
+    "threshold": 0.35,
+    "admitted": 25,
+    "share_of_dev": 0.25,
+    "top1_correct": 15,
+    "labelled": 20,
+    "unanswerable": 5
+   },
+   {
+    "threshold": 0.4,
+    "admitted": 19,
+    "share_of_dev": 0.19,
+    "top1_correct": 11,
+    "labelled": 15,
+    "unanswerable": 4
+   },
+   {
+    "threshold": 0.45,
+    "admitted": 17,
+    "share_of_dev": 0.17,
+    "top1_correct": 10,
+    "labelled": 14,
+    "unanswerable": 3
+   },
+   {
+    "threshold": 0.5,
+    "admitted": 14,
+    "share_of_dev": 0.14,
+    "top1_correct": 9,
+    "labelled": 12,
+    "unanswerable": 2
+   },
+   {
+    "threshold": 0.55,
+    "admitted": 6,
+    "share_of_dev": 0.06,
+    "top1_correct": 2,
+    "labelled": 5,
+    "unanswerable": 1
+   },
+   {
+    "threshold": 0.6,
+    "admitted": 4,
+    "share_of_dev": 0.04,
+    "top1_correct": 1,
+    "labelled": 3,
+    "unanswerable": 1
+   }
+  ]
+ },
+ "rows": [
+  {
+   "case_id": "f01",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.399159516515136,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f04",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.32010040180967964,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 12,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f05",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.2815003022542144,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f07",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.3585955793483005,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f08",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.3964033350979939,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 15,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f09",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.29464315102262867,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 4,
+   "signals": [
+    "constraints(+2)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 13,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f10",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.20747803247022265,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "f11",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.22594818608276301,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f12",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.29159291410418187,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f13",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.30034487981774155,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f14",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.342176339679531,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f15",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.33340612513170814,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f16",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.3543174029675015,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 16,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "f18",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.3043040500610033,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "access-security-standard"
+  },
+  {
+   "case_id": "f19",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.3155742289179498,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "access-security-standard"
+  },
+  {
+   "case_id": "f20",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.3590121158749286,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "engineering-onboarding"
+  },
+  {
+   "case_id": "f21",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.38014621751363076,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 9,
+   "top_document": "access-security-standard"
+  },
+  {
+   "case_id": "f23",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.4235745627673162,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "f24",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.37747173587383637,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "f25",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.28588877323440903,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "f26",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.4352037882313746,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 13,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "f27",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.2617853798610072,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "release-process"
+  },
+  {
+   "case_id": "f28",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.26381694859941957,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "f29",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.3290493881534002,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "f30",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.366532100391661,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "f31",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.30901661218582505,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "f34",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "engineering-onboarding"
+   ],
+   "quality": 0.32871025521892544,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "procurement-policy"
+  },
+  {
+   "case_id": "f36",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "support-sla"
+   ],
+   "quality": 0.45043394924690033,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "support-sla"
+  },
+  {
+   "case_id": "f37",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "support-sla"
+   ],
+   "quality": 0.5280203847305239,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "support-sla"
+  },
+  {
+   "case_id": "f38",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "support-sla"
+   ],
+   "quality": 0.386103836214912,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 11,
+   "top_document": "support-sla"
+  },
+  {
+   "case_id": "f40",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "warehouse-safety"
+   ],
+   "quality": 0.2827197094933796,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "warehouse-safety"
+  },
+  {
+   "case_id": "f41",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "release-process"
+   ],
+   "quality": 0.33786580033467084,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "release-process"
+  },
+  {
+   "case_id": "f42",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "release-process"
+   ],
+   "quality": 0.2521963593998829,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 7,
+   "top_document": "release-process"
+  },
+  {
+   "case_id": "f43",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "release-process"
+   ],
+   "quality": 0.30904223825099825,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "release-process"
+  },
+  {
+   "case_id": "f44",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "procurement-policy"
+   ],
+   "quality": 0.3511033499458755,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 9,
+   "top_document": "procurement-policy"
+  },
+  {
+   "case_id": "f45",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "procurement-policy"
+   ],
+   "quality": 0.29661873385433374,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "procurement-policy"
+  },
+  {
+   "case_id": "f46",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "remote-work-policy"
+   ],
+   "quality": 0.31247075849017575,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "remote-work-policy"
+  },
+  {
+   "case_id": "f47",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "remote-work-policy"
+   ],
+   "quality": 0.4166143742077935,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "remote-work-policy"
+  },
+  {
+   "case_id": "f48",
+   "category": "factual",
+   "answerable": true,
+   "relevant": [
+    "remote-work-policy"
+   ],
+   "quality": 0.35092304317555123,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "remote-work-policy"
+  },
+  {
+   "case_id": "n01",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v2"
+   ],
+   "quality": 0.5993378768197147,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "n02",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v3"
+   ],
+   "quality": 0.6098971725603223,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "n03",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v2"
+   ],
+   "quality": 0.532849245618331,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "n04",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v3"
+   ],
+   "quality": 0.5409418433537877,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "atlas-api-v3"
+  },
+  {
+   "case_id": "n06",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v3"
+   ],
+   "quality": 0.6139327239437188,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "n08",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v3"
+   ],
+   "quality": 0.5931377123138569,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "n09",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023"
+   ],
+   "quality": 0.538046843961153,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "n10",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "pricing-2024"
+   ],
+   "quality": 0.5416666107861215,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "pricing-2024"
+  },
+  {
+   "case_id": "n11",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023"
+   ],
+   "quality": 0.511805845157515,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "n13",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023"
+   ],
+   "quality": 0.31379793875425793,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "n15",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023"
+   ],
+   "quality": 0.3018994578583541,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "n17",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2023"
+   ],
+   "quality": 0.666700079063804,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "n19",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2023"
+   ],
+   "quality": 0.5052089006645216,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "n20",
+   "category": "near_duplicate_fact",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2024"
+   ],
+   "quality": 0.4989380608531653,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "p01",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.5472646471944436,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "p02",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.30654535828285495,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "p04",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.2541820819379896,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 11,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "p05",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.36689832414898954,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "p06",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.21131383062010314,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 13,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "p07",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.2869096836466169,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 10,
+   "top_document": "access-security-standard"
+  },
+  {
+   "case_id": "p08",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard"
+   ],
+   "quality": 0.3412834075508106,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "engineering-onboarding"
+  },
+  {
+   "case_id": "p09",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.37306081604512187,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 8,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "p10",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.4408521514300184,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "p11",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.25665574003441843,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "p12",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.26675022068091714,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "p14",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "support-sla"
+   ],
+   "quality": 0.6871240311208894,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 9,
+   "top_document": "support-sla"
+  },
+  {
+   "case_id": "p15",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "warehouse-safety"
+   ],
+   "quality": 0.24610494909756753,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 13,
+   "top_document": "warehouse-safety"
+  },
+  {
+   "case_id": "p16",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "release-process"
+   ],
+   "quality": 0.3631009369988509,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 11,
+   "top_document": "release-process"
+  },
+  {
+   "case_id": "p17",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "remote-work-policy"
+   ],
+   "quality": 0.3025195523780208,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 12,
+   "top_document": "remote-work-policy"
+  },
+  {
+   "case_id": "p18",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "remote-work-policy"
+   ],
+   "quality": 0.33910054215736934,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "remote-work-policy"
+  },
+  {
+   "case_id": "p19",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v3"
+   ],
+   "quality": 0.5849416097865068,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 13,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "p20",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "pricing-2024"
+   ],
+   "quality": 0.5166399101398952,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 14,
+   "top_document": "pricing-2024"
+  },
+  {
+   "case_id": "p23",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.2836052454577577,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 8,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "p24",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "procurement-policy"
+   ],
+   "quality": 0.3660955335156035,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 8,
+   "top_document": "procurement-policy"
+  },
+  {
+   "case_id": "p25",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.34057410230553414,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 9,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "p26",
+   "category": "paraphrase",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.3130214360912375,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 13,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "m01",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v2",
+    "atlas-api-v3"
+   ],
+   "quality": 0.5824304960302177,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 6,
+   "signals": [
+    "quantity_comparison(+4)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 15,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "m02",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "quality": 0.4054930153197421,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 6,
+   "signals": [
+    "quantity_comparison(+4)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 13,
+   "top_document": "annual-report-fy2024"
+  },
+  {
+   "case_id": "m03",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2023",
+    "annual-report-fy2024"
+   ],
+   "quality": 0.3480291468083314,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 7,
+   "signals": [
+    "quantity_comparison(+4)",
+    "mechanism_question(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 12,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "m04",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2024",
+    "pricing-2024"
+   ],
+   "quality": 0.3557970617417816,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 6,
+   "signals": [
+    "causal_why(+2)",
+    "multiple_questions(+2)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 17,
+   "top_document": "annual-report-fy2024"
+  },
+  {
+   "case_id": "m05",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "access-security-standard",
+    "engineering-onboarding"
+   ],
+   "quality": 0.3388717703888065,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 5,
+   "signals": [
+    "multiple_questions(+2)",
+    "longer_query(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 21,
+   "top_document": "engineering-onboarding"
+  },
+  {
+   "case_id": "m06",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook",
+    "data-retention-policy"
+   ],
+   "quality": 0.34007174413102526,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 5,
+   "signals": [
+    "multiple_questions(+2)",
+    "longer_query(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 21,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "m07",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "quality": 0.3530500408852664,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 6,
+   "signals": [
+    "reasoning_instruction(+4)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 14,
+   "top_document": "pricing-2024"
+  },
+  {
+   "case_id": "m08",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "annual-report-fy2023",
+    "annual-report-fy2024"
+   ],
+   "quality": 0.5795844540454876,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 7,
+   "signals": [
+    "quantity_comparison(+4)",
+    "longer_query(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 18,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "m09",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy",
+    "procurement-policy"
+   ],
+   "quality": 0.38339788881459186,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 5,
+   "signals": [
+    "multiple_questions(+2)",
+    "longer_query(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 20,
+   "top_document": "procurement-policy"
+  },
+  {
+   "case_id": "m10",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "quality": 0.4399923378977551,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 6,
+   "signals": [
+    "comparison(+4)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 14,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "m11",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy",
+    "support-sla"
+   ],
+   "quality": 0.4320951879011334,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 4,
+   "signals": [
+    "multiple_questions(+2)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 17,
+   "top_document": "support-sla"
+  },
+  {
+   "case_id": "m12",
+   "category": "multi_document",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v2",
+    "atlas-api-v3"
+   ],
+   "quality": 0.5217801132275335,
+   "tier": "premium",
+   "reason": "complex_reasoning",
+   "points": 7,
+   "signals": [
+    "comparison(+4)",
+    "mechanism_question(+1)",
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 11,
+   "top_document": "atlas-api-v2"
+  },
+  {
+   "case_id": "u01",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.5128353535409613,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 6,
+   "top_document": "annual-report-fy2024"
+  },
+  {
+   "case_id": "u02",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.3826817223273172,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "u04",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": null
+  },
+  {
+   "case_id": "u05",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.4683240143914765,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 8,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "u07",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.44250601043671095,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "pricing-2023"
+  },
+  {
+   "case_id": "u08",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.2460678051153328,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "warehouse-safety"
+  },
+  {
+   "case_id": "u13",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.6588003754922584,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 12,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "u14",
+   "category": "unanswerable",
+   "answerable": false,
+   "relevant": [],
+   "quality": 0.14181192468082618,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 9,
+   "top_document": "annual-report-fy2023"
+  },
+  {
+   "case_id": "c02",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "leave-policy"
+   ],
+   "quality": 0.28785914701805204,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 1,
+   "signals": [
+    "weak_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 5,
+   "top_document": "leave-policy"
+  },
+  {
+   "case_id": "c04",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "data-retention-policy"
+   ],
+   "quality": 0.29350748466145554,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 3,
+   "top_document": "data-retention-policy"
+  },
+  {
+   "case_id": "c06",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "incident-response-runbook"
+   ],
+   "quality": 0.2916655978542986,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": false,
+   "words": 4,
+   "top_document": "incident-response-runbook"
+  },
+  {
+   "case_id": "c07",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "travel-expense-policy"
+   ],
+   "quality": 0.18440339745746892,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 5,
+   "top_document": "travel-expense-policy"
+  },
+  {
+   "case_id": "c09",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "warehouse-safety"
+   ],
+   "quality": 0.345751921572416,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 7,
+   "top_document": "warehouse-safety"
+  },
+  {
+   "case_id": "c10",
+   "category": "follow_up",
+   "answerable": true,
+   "relevant": [
+    "atlas-api-v2"
+   ],
+   "quality": 0.3011238607426725,
+   "tier": "standard",
+   "reason": "normal_complexity",
+   "points": 2,
+   "signals": [
+    "weak_context(+1)",
+    "multi_document_context(+1)"
+   ],
+   "simple_intent": true,
+   "words": 10,
+   "top_document": "atlas-api-v2"
+  }
+ ]
+}

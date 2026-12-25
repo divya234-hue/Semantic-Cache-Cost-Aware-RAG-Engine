@@ -37,7 +37,7 @@ _COMPLEX_QUERY = re.compile(
     re.IGNORECASE,
 )
 _MAX_K_VALUES = 10
-_MAX_CASES = 100
+_MAX_CASES = 500
 _MAX_DOCUMENTS = 100
 
 
@@ -47,6 +47,8 @@ class EvaluationDocument(BaseModel):
     document_id: str = Field(min_length=1, max_length=128)
     filename: str = Field(min_length=1, max_length=128)
     text: str = Field(min_length=1, max_length=100_000)
+    source: str | None = Field(default=None, max_length=300)
+    license: str | None = Field(default=None, max_length=120)
 
     @field_validator("filename")
     @classmethod
@@ -78,6 +80,10 @@ class EvaluationCase(BaseModel):
     )
     difficulty: str = Field(default="unspecified", max_length=40)
     category: str = Field(default="general", max_length=80)
+    # Optional labels used by the ablation runner; older datasets omit them.
+    provenance: str | None = Field(default=None, max_length=40)
+    paraphrase_of: str | None = Field(default=None, max_length=128)
+    answerable: bool | None = None
 
     @model_validator(mode="after")
     def validate_labels(self) -> EvaluationCase:
@@ -555,6 +561,7 @@ class EvaluationRunner:
                 adaptive_top_k_enabled=self.settings.ADAPTIVE_TOP_K_ENABLED,
                 contextual_compression_enabled=self.settings.CONTEXTUAL_COMPRESSION_ENABLED,
                 multi_query_max_queries=self.settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
+                answerability_check_enabled=self.settings.ANSWERABILITY_CHECK_ENABLED,
             )
             case_results = []
             retrieval_rows: list[dict[str, float | None]] = []

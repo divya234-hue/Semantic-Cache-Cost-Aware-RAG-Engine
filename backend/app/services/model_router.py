@@ -1,6 +1,5 @@
 import logging
 import math
-import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -14,20 +13,12 @@ from backend.app.services.answer_provider import (
     ProviderError,
     RoutedAnswerProvider,
 )
+from backend.app.services.query_complexity import ComplexityScore, score_query
 
 logger = logging.getLogger(__name__)
 _TIER_ORDER = ("economy", "standard", "premium")
 _TIER_LEVEL = {tier: index for index, tier in enumerate(_TIER_ORDER)}
-_COMPLEX_TERMS = re.compile(
-    r"\b(compare|contrast|evaluate|analy[sz]e|reason|trade[- ]?off|design|"
-    r"step[- ]by[- ]step|derive|justify|multiple|consequences)\b",
-    re.IGNORECASE,
-)
-_COMPOUND_TERMS = re.compile(r"\b(and|also|whereas|while|however|then)\b", re.IGNORECASE)
-_SIMPLE_QUERY_INTENT = re.compile(
-    r"^(what|who|when|where|which)\s+(is|are|was|were|does|do|did)\b|^(define|list)\b",
-    re.IGNORECASE,
-)
+_TIER_FOR_ACTION = {"premium": "premium", "standard": "standard", "economy": "economy"}
 
 
 class ModelProvider(Protocol):
@@ -83,6 +74,7 @@ class RouteDecision:
     fallback_applied: bool
     estimated_cost_usd: float | None
     estimated_input_tokens: int
+    signals: tuple[str, ...] = ()
 
 
 class ModelRouter:
@@ -147,6 +139,31 @@ class ModelRouter:
         request_id: str = "untracked",
     ) -> AnswerResult | None:
         routing_started = time.perf_counter()
+        if self.evidence_level(retrieved_chunks, retrieval_confidence) == "insufficient":
+            # Weak evidence does not buy a stronger model: no model can ground an answer here.
+            if self.metrics_store is not None:
+                self.metrics_store.record_model_event(
+                    tenant_id,
+                    request_id,
+                    "routing_decision",
+                    None,
+                    None,
+                    None,
+                    "insufficient_evidence",
+                )
+            return AnswerResult(
+                answer="",
+                source_chunk_ids=(),
+                confidence=0.0,
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                routing_reason="insufficient_evidence",
+                estimated_cost_usd=0.0,
+                cost_status="not_required",
+                request_id=request_id,
+                routing_latency_ms=(time.perf_counter() - routing_started) * 1000,
+            )
         decision = self.select_route(
             query,
             retrieved_chunks,
@@ -327,7 +344,15 @@ class ModelRouter:
         confidence, context_quality = self._retrieval_quality(
             retrieved_chunks, retrieval_confidence
         )
-        intended_tier, reason = self._intended_tier(query, task_type, confidence, context_quality)
+        complexity = self.complexity(query, retrieved_chunks, context_quality)
+        intended_tier, reason = self._intended_tier(
+            query,
+            task_type,
+            confidence,
+            context_quality,
+            complexity=complexity,
+            keyword_support=self._keyword_support(retrieved_chunks),
+        )
         max_tier = self.settings.MAX_MODEL_TIER
         if _TIER_LEVEL[intended_tier] > _TIER_LEVEL[max_tier]:
             intended_tier = max_tier
@@ -406,6 +431,7 @@ class ModelRouter:
                 fallback_applied=tier != original_tier,
                 estimated_cost_usd=estimate,
                 estimated_input_tokens=estimated_input_tokens,
+                signals=complexity.signals,
             )
         if (
             self.settings.ROUTING_FALLBACK_ENABLED
@@ -459,30 +485,73 @@ class ModelRouter:
             raise ProviderBudgetExceededError("No available model fits the configured cost budget.")
         raise ProviderError("No configured model provider is available.")
 
+    def complexity(
+        self,
+        query: str,
+        retrieved_chunks: Sequence[RetrievedChunk] = (),
+        context_quality: float | None = None,
+    ) -> ComplexityScore:
+        return score_query(
+            query,
+            long_query_words=self.settings.ROUTING_COMPLEX_QUERY_MIN_WORDS,
+            context_quality=context_quality,
+            min_context_quality=self.settings.ROUTING_MIN_CONTEXT_QUALITY,
+            distinct_documents=len({item.chunk.document_id for item in retrieved_chunks[:5]}),
+        )
+
+    def evidence_level(
+        self,
+        retrieved_chunks: Sequence[RetrievedChunk],
+        retrieval_confidence: float | None = None,
+    ) -> str:
+        """"sufficient", "weak" or "insufficient". A keyword (BM25) match counts as evidence."""
+        if not self.settings.ROUTING_ENABLED or self._keyword_support(retrieved_chunks):
+            return "sufficient"
+        confidence, _quality = self._retrieval_quality(retrieved_chunks, retrieval_confidence)
+        if confidence < self.settings.ROUTING_INSUFFICIENT_EVIDENCE_CONFIDENCE or (
+            confidence < self.settings.ROUTING_LOW_RETRIEVAL_CONFIDENCE
+            and self.settings.ROUTING_WEAK_EVIDENCE_ACTION == "insufficient_evidence"
+        ):
+            return "insufficient"
+        if confidence < self.settings.ROUTING_LOW_RETRIEVAL_CONFIDENCE:
+            return "weak"
+        return "sufficient"
+
+    @staticmethod
+    def _keyword_support(chunks: Sequence[RetrievedChunk]) -> bool:
+        return any((item.keyword_score or 0.0) > 0 for item in chunks[:3])
+
     def _intended_tier(
         self,
         query: str,
         task_type: str,
         retrieval_confidence: float,
         context_quality: float,
+        *,
+        complexity: ComplexityScore | None = None,
+        keyword_support: bool = False,
     ) -> tuple[str, str]:
         if not self.settings.ROUTING_ENABLED:
             return "standard", "routing_disabled"
-        words = re.findall(r"\b[\w'-]+\b", query)
-        complex_task = task_type in {"reasoning", "compare"}
-        complex_query = bool(_COMPLEX_TERMS.search(query)) or (
-            len(words) >= self.settings.ROUTING_COMPLEX_QUERY_MIN_WORDS
-            and bool(_COMPOUND_TERMS.search(query))
-        )
-        if retrieval_confidence < self.settings.ROUTING_LOW_RETRIEVAL_CONFIDENCE:
-            return "premium", "low_retrieval_confidence"
-        if complex_task or complex_query:
+        complexity = complexity or self.complexity(query, (), context_quality)
+        if (
+            retrieval_confidence < self.settings.ROUTING_LOW_RETRIEVAL_CONFIDENCE
+            and not keyword_support
+        ):
+            action = self.settings.ROUTING_WEAK_EVIDENCE_ACTION
+            # "insufficient_evidence" is handled before routing; a direct caller still gets a tier.
+            return _TIER_FOR_ACTION.get(action, "premium"), "low_retrieval_confidence"
+        if (
+            task_type in {"reasoning", "compare"}
+            or complexity.points >= self.settings.ROUTING_PREMIUM_SCORE
+        ):
             return "premium", "complex_reasoning"
-        simple_intent = task_type == "lookup" or bool(_SIMPLE_QUERY_INTENT.search(query.strip()))
+        simple_intent = task_type == "lookup" or complexity.simple_intent
         if (
             simple_intent
+            and complexity.points <= 0
             and (self.settings.PREFER_LOW_COST_ROUTING or self.settings.PREFER_LOW_LATENCY_ROUTING)
-            and len(words) <= self.settings.ROUTING_SIMPLE_QUERY_MAX_WORDS
+            and complexity.word_count <= self.settings.ROUTING_SIMPLE_QUERY_MAX_WORDS
             and context_quality >= self.settings.ROUTING_MIN_CONTEXT_QUALITY
         ):
             reason = (

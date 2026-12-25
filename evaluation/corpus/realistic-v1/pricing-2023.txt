@@ -1,0 +1,13 @@
+Quillmere Workspace Pricing 2023
+
+Effective period. These prices applied from 1 January 2023 to 31 March 2024.
+
+Starter plan. The Starter plan cost 19 USD per user per month when billed monthly, or 190 USD per user per year when billed annually. Starter included 10 GB of storage per user and email support.
+
+Team plan. The Team plan cost 49 USD per user per month when billed monthly, or 490 USD per user per year when billed annually. Team included 100 GB of storage per user. In 2023, single sign-on (SSO) was not available on the Team plan.
+
+Enterprise plan. Enterprise pricing was negotiated per contract. Enterprise required a minimum of 50 seats and was the only plan with SSO in 2023.
+
+Trial. New customers could try Quillmere Workspace free for 14 days without a credit card.
+
+Discounts. Annual billing saved roughly 17 percent compared with monthly billing. Registered non-profits received a 30 percent discount on Starter and Team.

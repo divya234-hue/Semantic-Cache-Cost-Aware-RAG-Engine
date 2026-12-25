@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     )
     EVALUATION_DATASET_DIR: Path = Field(default=Path("evaluation/datasets"))
     EVALUATION_MAX_DATASET_BYTES: int = Field(default=1_048_576, ge=1024, le=10_485_760)
-    EVALUATION_MAX_CASES: int = Field(default=50, ge=1, le=100)
+    EVALUATION_MAX_CASES: int = Field(default=150, ge=1, le=500)
     EVALUATION_RETENTION_RUNS: int = Field(default=200, ge=10, le=10000)
     EVALUATION_ALLOW_PROVIDER_CALLS: bool = Field(default=False)
     EVALUATION_MAX_ESTIMATED_COST_USD: float | None = Field(default=None, gt=0)
@@ -161,7 +161,38 @@ class Settings(BaseSettings):
     ROUTING_MIN_CONTEXT_QUALITY: float = Field(default=0.6, ge=0, le=1)
     ROUTING_SIMPLE_QUERY_MAX_WORDS: int = Field(default=12, ge=1, le=100)
     ROUTING_COMPLEX_QUERY_MIN_WORDS: int = Field(default=32, ge=4, le=500)
+    ROUTING_PREMIUM_SCORE: int = Field(
+        default=4,
+        ge=1,
+        le=20,
+        description="Complexity points at which a question is routed to the premium tier",
+    )
+    ROUTING_INSUFFICIENT_EVIDENCE_CONFIDENCE: float = Field(
+        default=0.15,
+        ge=0,
+        le=1,
+        description=(
+            "Below this retrieval confidence (and with no keyword match) no model is called and "
+            "the answer is 'insufficient evidence'. 0 disables the check."
+        ),
+    )
+    ROUTING_WEAK_EVIDENCE_ACTION: Literal["premium", "standard", "economy", "insufficient_evidence"] = (
+        Field(
+            default="premium",
+            description=(
+                "What to do between ROUTING_INSUFFICIENT_EVIDENCE_CONFIDENCE and "
+                "ROUTING_LOW_RETRIEVAL_CONFIDENCE"
+            ),
+        )
+    )
     ROUTING_ESTIMATED_OUTPUT_TOKENS: int = Field(default=256, ge=1, le=8192)
+    ANSWERABILITY_CHECK_ENABLED: bool = Field(
+        default=True,
+        description=(
+            "Answer 'insufficient evidence' without a model call when the question names a "
+            "year or identifier (2022, v4, SEV2) that no retrieved chunk mentions"
+        ),
+    )
     PER_REQUEST_BUDGET_USD: float | None = Field(default=None, gt=0)
     DAILY_BUDGET_USD: float | None = Field(default=None, gt=0)
     MODEL_PRICING_USD_PER_1M: dict[str, dict[str, float]] = Field(default_factory=dict)

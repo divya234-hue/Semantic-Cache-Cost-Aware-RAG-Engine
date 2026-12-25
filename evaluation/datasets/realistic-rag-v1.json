@@ -1,0 +1,2374 @@
+{
+ "dataset_id": "realistic-rag-v1",
+ "version": "1",
+ "name": "Realistic RAG workload v1 (fictional company handbook, AI-written questions)",
+ "synthetic": true,
+ "documents": [
+  {
+   "document_id": "access-security-standard",
+   "filename": "access-security-standard.txt",
+   "text": "Quillmere Systems Access Security Standard\n\nPasswords. All passwords must be at least 14 characters long. Passphrases made of several unrelated words are encouraged. Quillmere does not force periodic password rotation; a password must be changed only when compromise is suspected or confirmed. Employees must store passwords in Vaultkeeper, the company-provided password manager.\n\nMulti-factor authentication. Multi-factor authentication (MFA) is required for every employee account on single sign-on. Administrators and anyone with production access must use a hardware security key as their second factor. SMS one-time codes have not been accepted as an MFA factor since January 2024 because they are vulnerable to SIM swapping.\n\nLockout. An account is locked for 15 minutes after 8 consecutive failed sign-in attempts. Repeated lockouts are reported to the security team automatically.\n\nProduction access. Production access is granted just in time through an access request. Each grant expires after 4 hours and must state a ticket number. Standing production access is not allowed for human users.\n\nShared and service accounts. Shared human accounts are prohibited. Service accounts must have a named owner and are reviewed every quarter. Unused service accounts are disabled after 60 days of inactivity.\n\nOffboarding. When employment ends, all access must be revoked within 1 hour of the termination time. The manager confirms return of hardware within 5 working days.\n\nExceptions. Exceptions to this standard require written approval from the Chief Information Security Officer and expire after 90 days.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "annual-report-fy2023",
+   "filename": "annual-report-fy2023.txt",
+   "text": "Quillmere Systems Annual Report, Fiscal Year 2023\n\nFiscal year. Quillmere's fiscal year 2023 ran from 1 January to 31 December 2023.\n\nRevenue. Revenue for fiscal year 2023 was 48.2 million USD, an increase of 31 percent over fiscal year 2022. Subscription revenue made up 92 percent of the total.\n\nProfitability. Gross margin was 71 percent. The company recorded a net loss of 3.4 million USD for the year, mainly because of investment in the sales team.\n\nCustomers. Quillmere ended 2023 with 2,950 paying customers. Net revenue retention was 118 percent.\n\nPeople. Headcount at the end of 2023 was 412 employees. Research and development spending was 14.1 million USD.\n\nHighlights. In 2023 Quillmere opened a new office in Lisbon and launched Atlas API v3 in beta.\n\nOutlook. Management expected revenue growth of between 25 and 30 percent in fiscal year 2024.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "annual-report-fy2024",
+   "filename": "annual-report-fy2024.txt",
+   "text": "Quillmere Systems Annual Report, Fiscal Year 2024\n\nFiscal year. Quillmere's fiscal year 2024 ran from 1 January to 31 December 2024.\n\nRevenue. Revenue for fiscal year 2024 was 61.7 million USD, an increase of 28 percent over fiscal year 2023. Subscription revenue made up 94 percent of the total.\n\nProfitability. Gross margin improved to 74 percent. The company recorded net income of 2.1 million USD, its first profitable year.\n\nCustomers. Quillmere ended 2024 with 3,840 paying customers. Net revenue retention was 121 percent.\n\nPeople. Headcount at the end of 2024 was 486 employees. Research and development spending was 18.9 million USD.\n\nThird quarter. Revenue in the third quarter of 2024 fell 4 percent compared with the second quarter. The decline came from churn among small-business customers on the Starter plan after the April 2024 price increase. In response, Quillmere reintroduced a discounted monthly Starter offer in October 2024 and added an onboarding call for new small-business accounts. Revenue grew again in the fourth quarter.\n\nHighlights. Atlas API v3 became generally available in 2024.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "atlas-api-v2",
+   "filename": "atlas-api-v2.txt",
+   "text": "Atlas API v2 Reference (deprecated)\n\nStatus. Atlas API v2 is deprecated. Its sunset date is 30 June 2025, after which v2 requests return HTTP 410. New integrations must use Atlas API v3.\n\nBase URL. All v2 endpoints live under https://api.quillmere.example/v2.\n\nAuthentication. Version 2 uses static API keys. Send the key in the X-Atlas-Key request header. Keys do not expire but can be revoked in the admin console.\n\nRate limits. Version 2 allows 600 requests per minute per API key, with a burst allowance of 50 requests. Requests above the limit receive HTTP 429 with a Retry-After header.\n\nPagination. List endpoints use offset and limit parameters. The maximum limit is 100 items per page.\n\nPayloads. The maximum request payload in v2 is 5 MB. Timestamps are returned as Unix epoch seconds.\n\nWebhooks. Version 2 webhooks are retried 3 times at fixed one-minute intervals. Webhook payloads in v2 are not signed.\n\nErrors. Errors are returned as a JSON object with a code and a message field.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "atlas-api-v3",
+   "filename": "atlas-api-v3.txt",
+   "text": "Atlas API v3 Reference\n\nStatus. Atlas API v3 is the current, supported version of the Atlas API.\n\nBase URL. All v3 endpoints live under https://api.quillmere.example/v3.\n\nAuthentication. Version 3 uses OAuth 2.0 with the client credentials grant. Access tokens expire after 60 minutes and must be refreshed by requesting a new token.\n\nRate limits. Version 3 allows 1,200 requests per minute per OAuth client, with a burst allowance of 100 requests. Requests above the limit receive HTTP 429 with a Retry-After header.\n\nPagination. List endpoints use cursor-based pagination. Pass the next_cursor value from the previous response. The maximum page size is 500 items.\n\nPayloads. The maximum request payload in v3 is 20 MB. Timestamps are returned as ISO 8601 strings in UTC.\n\nIdempotency. POST requests accept an Idempotency-Key header. Idempotency keys are retained for 24 hours.\n\nWebhooks. Version 3 webhooks are retried up to 8 times with exponential backoff over 24 hours. Every v3 webhook is signed with HMAC-SHA256 in the X-Atlas-Signature header.\n\nErrors. Errors follow RFC 9457 problem details, with type, title, status and detail fields.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "data-retention-policy",
+   "filename": "data-retention-policy.txt",
+   "text": "Quillmere Systems Data Retention Policy\n\nLogs. Application logs are retained for 30 days. Security audit logs are retained for 400 days so that a full year can be reviewed.\n\nBackups. Production databases are backed up daily. Daily backups are kept for 35 days. Weekly backups are kept for 1 year. Backups are restored in a test environment every quarter to confirm they work.\n\nCustomer data after termination. When a customer contract ends, the customer's data is deleted from production systems within 30 days. Copies in backups expire through normal backup rotation within a further 35 days.\n\nSupport records. Support tickets are retained for 3 years after they are closed.\n\nEncryption. Data at rest is encrypted with AES-256. Data in transit uses TLS 1.2 or later.\n\nData residency. Data for customers in the European Union is stored in the Frankfurt region. Data for customers in the United States is stored in the Oregon region.\n\nLegal hold. The legal team can suspend deletion for specific records under a legal hold.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "engineering-onboarding",
+   "filename": "engineering-onboarding.txt",
+   "text": "Quillmere Engineering Onboarding Guide\n\nBefore day one. Accounts for email, chat, source control and single sign-on are created before a new engineer's first day. Each engineer chooses either a MacBook Pro or a Linux ThinkPad laptop.\n\nFirst week. New engineers must complete security awareness training within their first 3 working days. Every new engineer is assigned an onboarding buddy from their team. The goal is to merge a first pull request within 5 working days.\n\nDevelopment environment. The local development environment is started with the command qm dev up. It runs all core services in containers.\n\nCode review. Changes to services need 2 approving reviews before merging. Documentation-only changes need 1 approving review.\n\nProduction access. New engineers do not receive production access during their first 30 days. After 30 days, production access is granted once they have completed one week of on-call shadowing.\n\nCheck-ins. Managers hold onboarding check-ins at 30, 60 and 90 days.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "incident-response-runbook",
+   "filename": "incident-response-runbook.txt",
+   "text": "Quillmere Systems Incident Response Runbook\n\nSeverity levels. SEV1 is a full outage of a customer-facing product or a confirmed data breach. SEV2 is a major feature that is degraded for many customers. SEV3 is a minor problem with a workaround. SEV4 is a cosmetic issue.\n\nAcknowledgement targets. The on-call engineer must acknowledge a SEV1 page within 5 minutes, a SEV2 page within 15 minutes, and a SEV3 ticket within 4 business hours. SEV4 issues go to the normal backlog.\n\nRunning a SEV1. Every SEV1 has an incident commander, who coordinates and does not debug. The public status page must be updated within 15 minutes of declaring a SEV1, and then at least every 30 minutes until resolution. If a SEV1 is not mitigated within 60 minutes, the incident commander escalates to the engineering director.\n\nData breaches. If customer personal data may have been exposed, the security team must be paged immediately. Affected customers must be notified within 72 hours of confirming the breach.\n\nPostmortems. A postmortem is required for every SEV1 and SEV2 incident. It must be published within 5 business days of resolution. Postmortems are blameless: they describe system and process causes, not individual fault. Each postmortem lists action items with owners and due dates.\n\nOn-call. The on-call rotation is weekly. Handover happens every Monday at 10:00 UTC. Engineers receive one day off in lieu after an on-call week with more than two night-time pages.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "leave-policy",
+   "filename": "leave-policy.txt",
+   "text": "Quillmere Systems Leave Policy\n\nScope. This policy applies to all employees of Quillmere Systems, a fictional software company used for evaluation. Contractors follow the terms of their own agreements and are not covered here.\n\nAnnual leave. Full-time employees receive 24 days of paid annual leave per calendar year. Part-time employees receive annual leave pro rata to their contracted hours. Leave accrues monthly from the first day of employment. Employees may carry over up to 5 unused days into the next calendar year. Carried-over days must be used by 31 March of the following year, after which they expire without payment.\n\nRequesting leave. Leave is requested in the PeopleHub portal. For any absence longer than 3 consecutive working days, the request must be submitted at least 10 working days in advance. Managers should respond to a leave request within 2 working days. Shorter absences may be requested with reasonable notice.\n\nSick leave. Employees receive 10 days of paid sick leave per calendar year. Sick leave does not carry over. A doctor's note is required after 3 consecutive days of sickness absence. Sick leave taken during a booked holiday can be converted back to annual leave if a doctor's note is provided.\n\nParental leave. The primary caregiver receives 20 weeks of fully paid parental leave. The secondary caregiver receives 6 weeks of fully paid parental leave. Parental leave can be taken in up to two blocks within the first 12 months after a birth or adoption. Employees become eligible for paid parental leave after 6 months of continuous service.\n\nBereavement leave. Employees receive 5 days of paid bereavement leave for the death of an immediate family member, and 2 days for an extended family member.\n\nPublic holidays. Each office observes 11 public holidays per year. The list is location-specific and is published in PeopleHub every December for the following year.\n\nSabbatical. After 5 years of continuous service, employees may request an unpaid sabbatical of up to 3 months. A sabbatical requires approval from a vice president and at least 8 weeks of notice.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "pricing-2023",
+   "filename": "pricing-2023.txt",
+   "text": "Quillmere Workspace Pricing 2023\n\nEffective period. These prices applied from 1 January 2023 to 31 March 2024.\n\nStarter plan. The Starter plan cost 19 USD per user per month when billed monthly, or 190 USD per user per year when billed annually. Starter included 10 GB of storage per user and email support.\n\nTeam plan. The Team plan cost 49 USD per user per month when billed monthly, or 490 USD per user per year when billed annually. Team included 100 GB of storage per user. In 2023, single sign-on (SSO) was not available on the Team plan.\n\nEnterprise plan. Enterprise pricing was negotiated per contract. Enterprise required a minimum of 50 seats and was the only plan with SSO in 2023.\n\nTrial. New customers could try Quillmere Workspace free for 14 days without a credit card.\n\nDiscounts. Annual billing saved roughly 17 percent compared with monthly billing. Registered non-profits received a 30 percent discount on Starter and Team.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "pricing-2024",
+   "filename": "pricing-2024.txt",
+   "text": "Quillmere Workspace Pricing 2024\n\nEffective period. These prices apply from 1 April 2024.\n\nStarter plan. The Starter plan costs 24 USD per user per month when billed monthly, or 240 USD per user per year when billed annually. Starter includes 20 GB of storage per user and email support.\n\nTeam plan. The Team plan costs 59 USD per user per month when billed monthly, or 590 USD per user per year when billed annually. Team includes 250 GB of storage per user. From 2024, single sign-on (SSO) is included in the Team plan.\n\nEnterprise plan. Enterprise pricing is negotiated per contract. Enterprise requires a minimum of 25 seats.\n\nTrial. New customers can try Quillmere Workspace free for 30 days without a credit card.\n\nExisting customers. Customers who subscribed under the 2023 price list keep their 2023 prices until their first renewal after 1 April 2024.\n\nDiscounts. Annual billing saves roughly 17 percent compared with monthly billing. Registered non-profits receive a 30 percent discount on Starter and Team.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "procurement-policy",
+   "filename": "procurement-policy.txt",
+   "text": "Quillmere Procurement Policy\n\nApproval thresholds. Purchases under 1,000 USD need manager approval. Purchases from 1,000 USD to 10,000 USD need director approval. Purchases over 10,000 USD need three competitive quotes and approval from finance. Purchases over 100,000 USD also need approval from the Chief Financial Officer and a legal review.\n\nVendor security. A new vendor must pass a security review, including a security questionnaire, before it may handle any customer data.\n\nPayment terms. Standard payment terms for vendors are net 45 days.\n\nSoftware. Software subscriptions must be purchased through procurement. Employees may not use personal cards for software purchases above 500 USD.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "release-process",
+   "filename": "release-process.txt",
+   "text": "Quillmere Release Process\n\nRelease train. Quillmere ships a weekly release every Tuesday. Code freeze for the weekly release is Monday at 12:00 UTC.\n\nStaged rollout. Each release rolls out in stages: 1 percent of traffic for 2 hours, then 10 percent for 24 hours, then 50 percent, and finally 100 percent.\n\nAutomatic rollback. A release is rolled back automatically if the error rate exceeds 2 percent or if p95 latency rises more than 30 percent above the baseline during any stage.\n\nHotfixes. Hotfixes may ship at any time with approval from the release manager. A hotfix still needs at least 1 code review.\n\nFeature flags. Feature flags must be removed within 90 days of reaching 100 percent rollout.\n\nHoliday freeze. There are no regular releases between 20 December and 3 January. Only hotfixes may ship during the holiday freeze.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "remote-work-policy",
+   "filename": "remote-work-policy.txt",
+   "text": "Quillmere Remote and Hybrid Work Policy\n\nHybrid work. Employees who live within 50 km of a Quillmere office work from the office 2 days per week. Employees who live further away may work fully remotely with approval from a vice president.\n\nCore hours. Core collaboration hours are 10:00 to 15:00 in the employee's local time. Meetings should be scheduled within core hours.\n\nHome office support. Remote and hybrid employees receive a one-time home office stipend of 600 USD and a monthly internet allowance of 40 USD.\n\nWorking abroad. Employees may work from another country for up to 30 days per year with approval from HR.\n\nEquipment. Company equipment must not be used by family members or other people.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "support-sla",
+   "filename": "support-sla.txt",
+   "text": "Quillmere Customer Support and Service Level Agreement\n\nSupport response times. Starter customers receive email support with a first response within 2 business days. Team customers receive a first response within 8 business hours. Enterprise customers receive a first response within 1 hour, 24 hours a day, for priority 1 issues, and within 4 hours for priority 2 issues.\n\nUptime commitments. The monthly uptime commitment is 99.95 percent for Enterprise and 99.9 percent for Team. The Starter plan has no uptime commitment.\n\nService credits. If monthly uptime falls below the commitment, the customer receives a service credit of 10 percent of that month's fee. If uptime falls below 99.0 percent, the credit is 25 percent. Customers must request a credit within 30 days of the end of the affected month. Service credits are the only remedy for missed uptime commitments.\n\nEnterprise extras. Enterprise customers get a dedicated shared chat channel and a named technical account manager.\n\nExclusions. Scheduled maintenance announced at least 48 hours in advance does not count as downtime.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "travel-expense-policy",
+   "filename": "travel-expense-policy.txt",
+   "text": "Quillmere Systems Travel and Expense Policy\n\nPurpose. This policy explains which business travel costs Quillmere Systems reimburses and how to claim them.\n\nPre-approval. Any trip with an estimated total cost above 2,000 USD must be approved in advance by the traveller's director. Trips below that amount need only manager approval in the travel tool.\n\nFlights. Economy class is the standard for flights shorter than 6 hours. Premium economy is allowed for flights of 6 hours or longer. Business class always requires written approval from the Chief Financial Officer, regardless of flight length.\n\nHotels. The nightly hotel cap is 180 USD in standard cities. In high-cost cities the cap is 260 USD per night. The high-cost cities are London, New York, Zurich, Singapore and Tokyo. Amounts above the cap are reimbursed only with director approval.\n\nMeals. Travellers receive a meal per diem of 60 USD per day for domestic trips and 85 USD per day for international trips. The per diem replaces individual meal receipts. Alcohol is not reimbursable, except during client entertainment approved by a director, where the limit is 50 USD per person.\n\nGround transport. Use of a personal car is reimbursed at 0.62 USD per mile, which is equivalent to 0.39 USD per kilometre. Taxis and ride-share are allowed when public transport is impractical.\n\nReceipts. A receipt is required for every individual expense above 25 USD. Lost receipts must be replaced by a signed missing-receipt declaration.\n\nSubmitting claims. Expense reports must be submitted within 30 days of the end of the trip. Reports submitted more than 90 days after the trip are not reimbursed. Approved expenses are paid with the next monthly payroll.\n\nCorporate card. Employees who travel more than four times a year may request a corporate card. Personal spending on the corporate card is prohibited.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  },
+  {
+   "document_id": "warehouse-safety",
+   "filename": "warehouse-safety.txt",
+   "text": "Quillmere Hardware Warehouse Safety Procedures\n\nScope. These procedures apply to the Quillmere hardware fulfilment warehouse, where device kits are stored and shipped.\n\nForklifts. Only certified operators may drive forklifts. Forklift certification must be renewed every 3 years, and operators also complete a refresher session every year. The indoor speed limit for forklifts is 8 km/h.\n\nPersonal protective equipment. Steel-toe boots and a high-visibility vest are mandatory on the warehouse floor. A hard hat is required in racking zones where goods are stored above 2 metres.\n\nManual handling. The maximum manual lift is 23 kg per person. Heavier items must be lifted by two people or with lifting equipment.\n\nReporting. Near misses must be reported within 24 hours using the safety form. Injuries must be reported immediately to the shift supervisor.\n\nDrills. Fire evacuation drills take place twice a year.",
+   "source": "Self-written for this repository about a fictional company (Quillmere Systems); no third-party text.",
+   "license": "Same license as this repository"
+  }
+ ],
+ "cases": [
+  {
+   "case_id": "f01",
+   "question": "How many days of paid annual leave do full-time employees get?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "24"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f02",
+   "question": "How many unused annual leave days can be carried over into the next year?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f03",
+   "question": "By what date must carried-over leave days be used?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "31 March"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f04",
+   "question": "How many days of paid sick leave do employees receive per year?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f05",
+   "question": "After how many consecutive days of sickness is a doctor's note required?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f06",
+   "question": "How long is paid parental leave for the primary caregiver?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "20 weeks"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f07",
+   "question": "How long is paid parental leave for the secondary caregiver?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "6 weeks"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f08",
+   "question": "How much continuous service is needed before an employee is eligible for paid parental leave?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "6 months"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f09",
+   "question": "How many days of bereavement leave are given for an immediate family member?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f10",
+   "question": "How many public holidays does each office observe per year?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "11"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f11",
+   "question": "What is the nightly hotel cap in standard cities?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "180"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f12",
+   "question": "What is the nightly hotel cap in London?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "260"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f13",
+   "question": "What is the meal per diem for international trips?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "85"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f14",
+   "question": "What is the reimbursement rate for using a personal car?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "0.62"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f15",
+   "question": "Above what amount is a receipt required for an expense?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "25"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f16",
+   "question": "Within how many days of the end of a trip must an expense report be submitted?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f17",
+   "question": "Who must approve business class flights?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Chief Financial Officer|CFO"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f18",
+   "question": "What is the minimum password length?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "14"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f19",
+   "question": "After how many failed sign-in attempts is an account locked?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "8"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f20",
+   "question": "How long does a just-in-time production access grant last?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "4 hours"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f21",
+   "question": "How quickly must access be revoked when employment ends?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "1 hour"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f22",
+   "question": "Since when have SMS codes not been accepted as an MFA factor?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "2024"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f23",
+   "question": "Within how many minutes must a SEV1 page be acknowledged?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5 minutes"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f24",
+   "question": "How often must the status page be updated during a SEV1?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 minutes"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f25",
+   "question": "Within how many business days must a postmortem be published?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5 business days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f26",
+   "question": "Within how many hours must affected customers be notified of a data breach?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "72"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f27",
+   "question": "When does the weekly on-call handover happen?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Monday",
+    "10:00"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f28",
+   "question": "How long are application logs retained?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f29",
+   "question": "How long are security audit logs retained?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "400 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f30",
+   "question": "How long are daily backups kept?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "35 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f31",
+   "question": "Where is data for European Union customers stored?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Frankfurt"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f32",
+   "question": "How long are support tickets retained after they are closed?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3 years"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f33",
+   "question": "What command starts the local development environment?",
+   "relevant_document_ids": [
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "qm dev up"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f34",
+   "question": "How many approving reviews does a change to a service need?",
+   "relevant_document_ids": [
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "2"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f35",
+   "question": "Within how many working days must new engineers complete security awareness training?",
+   "relevant_document_ids": [
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f36",
+   "question": "What is the first response time for Team customers?",
+   "relevant_document_ids": [
+    "support-sla"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "8 business hours"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f37",
+   "question": "What is the monthly uptime commitment for Enterprise?",
+   "relevant_document_ids": [
+    "support-sla"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "99.95"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f38",
+   "question": "What service credit applies if uptime falls below 99.0 percent?",
+   "relevant_document_ids": [
+    "support-sla"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "25"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f39",
+   "question": "What is the indoor speed limit for forklifts?",
+   "relevant_document_ids": [
+    "warehouse-safety"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "8 km/h"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f40",
+   "question": "What is the maximum manual lift per person?",
+   "relevant_document_ids": [
+    "warehouse-safety"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "23 kg"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f41",
+   "question": "When is the code freeze for the weekly release?",
+   "relevant_document_ids": [
+    "release-process"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Monday",
+    "12:00"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f42",
+   "question": "What error rate triggers an automatic rollback?",
+   "relevant_document_ids": [
+    "release-process"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "2 percent|2%"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f43",
+   "question": "Within how many days of full rollout must feature flags be removed?",
+   "relevant_document_ids": [
+    "release-process"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "90 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f44",
+   "question": "Above what amount do purchases need three competitive quotes?",
+   "relevant_document_ids": [
+    "procurement-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10,000"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f45",
+   "question": "What are the standard vendor payment terms?",
+   "relevant_document_ids": [
+    "procurement-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "45"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f46",
+   "question": "How much is the one-time home office stipend?",
+   "relevant_document_ids": [
+    "remote-work-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "600"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f47",
+   "question": "What are the core collaboration hours?",
+   "relevant_document_ids": [
+    "remote-work-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10:00",
+    "15:00"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "f48",
+   "question": "For how many days per year may employees work from another country?",
+   "relevant_document_ids": [
+    "remote-work-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "easy",
+   "category": "factual",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n01",
+   "question": "What is the rate limit for Atlas API v2?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "600"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n02",
+   "question": "What is the rate limit for Atlas API v3?",
+   "relevant_document_ids": [
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "1,200"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n03",
+   "question": "What is the maximum page size in Atlas API v2?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "100"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n04",
+   "question": "What is the maximum page size in Atlas API v3?",
+   "relevant_document_ids": [
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "500"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n05",
+   "question": "How many times are Atlas API v2 webhooks retried?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3 times"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n06",
+   "question": "How many times are Atlas API v3 webhooks retried?",
+   "relevant_document_ids": [
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "8"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n07",
+   "question": "What is the maximum request payload in Atlas API v2?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5 MB"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n08",
+   "question": "What is the maximum request payload in Atlas API v3?",
+   "relevant_document_ids": [
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "20 MB"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n09",
+   "question": "What was the monthly price of the Starter plan in 2023?",
+   "relevant_document_ids": [
+    "pricing-2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "19"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n10",
+   "question": "What is the monthly price of the Starter plan in 2024?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "24"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n11",
+   "question": "What was the monthly price of the Team plan in 2023?",
+   "relevant_document_ids": [
+    "pricing-2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "49"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n12",
+   "question": "What is the monthly price of the Team plan in 2024?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "59"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n13",
+   "question": "How long was the free trial in 2023?",
+   "relevant_document_ids": [
+    "pricing-2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "14"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n14",
+   "question": "How long is the free trial in 2024?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n15",
+   "question": "What was the minimum number of Enterprise seats in 2023?",
+   "relevant_document_ids": [
+    "pricing-2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "50"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n16",
+   "question": "What is the minimum number of Enterprise seats in 2024?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "25"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n17",
+   "question": "What was Quillmere's revenue in fiscal year 2023?",
+   "relevant_document_ids": [
+    "annual-report-fy2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "48.2"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n18",
+   "question": "What was Quillmere's revenue in fiscal year 2024?",
+   "relevant_document_ids": [
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "61.7"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n19",
+   "question": "What was Quillmere's headcount at the end of 2023?",
+   "relevant_document_ids": [
+    "annual-report-fy2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "412"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n20",
+   "question": "What was Quillmere's headcount at the end of 2024?",
+   "relevant_document_ids": [
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "486"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n21",
+   "question": "What was the gross margin in fiscal year 2023?",
+   "relevant_document_ids": [
+    "annual-report-fy2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "71"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n22",
+   "question": "What was the gross margin in fiscal year 2024?",
+   "relevant_document_ids": [
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "74"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n23",
+   "question": "Was single sign-on included in the Team plan in 2023?",
+   "relevant_document_ids": [
+    "pricing-2023"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "not|no"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "n24",
+   "question": "Is single sign-on included in the Team plan in 2024?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "included|yes"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "near_duplicate_fact",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "p01",
+   "question": "What's the yearly vacation allowance for a full-time Quillmere employee?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "24"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f01",
+   "answerable": true
+  },
+  {
+   "case_id": "p02",
+   "question": "How much paid sick time do staff get each year?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f04",
+   "answerable": true
+  },
+  {
+   "case_id": "p03",
+   "question": "How many weeks of paid leave does a primary caregiver receive after a birth?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "20 weeks"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f06",
+   "answerable": true
+  },
+  {
+   "case_id": "p04",
+   "question": "What is the maximum nightly hotel rate in a normal city?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "180"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f11",
+   "answerable": true
+  },
+  {
+   "case_id": "p05",
+   "question": "What's the reimbursement per mile for driving my own car on business?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "0.62"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f14",
+   "answerable": true
+  },
+  {
+   "case_id": "p06",
+   "question": "How long do I have to file my expense report after a trip?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f16",
+   "answerable": true
+  },
+  {
+   "case_id": "p07",
+   "question": "What's the minimum number of characters a password must have?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "14"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f18",
+   "answerable": true
+  },
+  {
+   "case_id": "p08",
+   "question": "When does a just-in-time production access grant expire?",
+   "relevant_document_ids": [
+    "access-security-standard"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "4 hours"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f20",
+   "answerable": true
+  },
+  {
+   "case_id": "p09",
+   "question": "How quickly must on-call acknowledge a SEV1 page?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5 minutes"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f23",
+   "answerable": true
+  },
+  {
+   "case_id": "p10",
+   "question": "Within how many hours must customers be told about a data breach?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "72"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f26",
+   "answerable": true
+  },
+  {
+   "case_id": "p11",
+   "question": "How long do we keep application logs?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "30 days"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f28",
+   "answerable": true
+  },
+  {
+   "case_id": "p12",
+   "question": "Where is EU customer data hosted?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Frankfurt"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f31",
+   "answerable": true
+  },
+  {
+   "case_id": "p13",
+   "question": "Which command starts the local dev environment?",
+   "relevant_document_ids": [
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "qm dev up"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f33",
+   "answerable": true
+  },
+  {
+   "case_id": "p14",
+   "question": "What uptime does Quillmere promise Enterprise customers each month?",
+   "relevant_document_ids": [
+    "support-sla"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "99.95"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f37",
+   "answerable": true
+  },
+  {
+   "case_id": "p15",
+   "question": "What's the heaviest load one person may lift by hand in the warehouse?",
+   "relevant_document_ids": [
+    "warehouse-safety"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "23 kg"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f40",
+   "answerable": true
+  },
+  {
+   "case_id": "p16",
+   "question": "At what time does code freeze happen before the weekly release?",
+   "relevant_document_ids": [
+    "release-process"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "Monday",
+    "12:00"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f41",
+   "answerable": true
+  },
+  {
+   "case_id": "p17",
+   "question": "How much is the one-time payment for setting up a home office?",
+   "relevant_document_ids": [
+    "remote-work-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "600"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f46",
+   "answerable": true
+  },
+  {
+   "case_id": "p18",
+   "question": "Which hours of the day are core collaboration time?",
+   "relevant_document_ids": [
+    "remote-work-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10:00",
+    "15:00"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f47",
+   "answerable": true
+  },
+  {
+   "case_id": "p19",
+   "question": "How many requests per minute can an OAuth client make to Atlas v3?",
+   "relevant_document_ids": [
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "1,200"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "n02",
+   "answerable": true
+  },
+  {
+   "case_id": "p20",
+   "question": "How much does Starter cost per user per month on the 2024 price list?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "24"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "n10",
+   "answerable": true
+  },
+  {
+   "case_id": "p21",
+   "question": "What was Quillmere's total revenue for fiscal 2024?",
+   "relevant_document_ids": [
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "61.7"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "n18",
+   "answerable": true
+  },
+  {
+   "case_id": "p22",
+   "question": "What is the maximum number of vacation days I can roll over to next year?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f02",
+   "answerable": true
+  },
+  {
+   "case_id": "p23",
+   "question": "What's the daily meal allowance for trips abroad?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "85"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f13",
+   "answerable": true
+  },
+  {
+   "case_id": "p24",
+   "question": "Above what purchase amount are three quotes needed?",
+   "relevant_document_ids": [
+    "procurement-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "10,000"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f44",
+   "answerable": true
+  },
+  {
+   "case_id": "p25",
+   "question": "For how many days are daily database backups retained?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "35"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f30",
+   "answerable": true
+  },
+  {
+   "case_id": "p26",
+   "question": "How many days off do I get when an immediate family member dies?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "5"
+   ],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "paraphrase",
+   "provenance": "ai_generated",
+   "paraphrase_of": "f09",
+   "answerable": true
+  },
+  {
+   "case_id": "m01",
+   "question": "How much higher is the Atlas API v3 rate limit than the v2 rate limit?",
+   "relevant_document_ids": [
+    "atlas-api-v2",
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "600",
+    "1,200"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m02",
+   "question": "By how much did the monthly Starter price change between 2023 and 2024?",
+   "relevant_document_ids": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "19",
+    "24"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m03",
+   "question": "How did revenue change from fiscal year 2023 to fiscal year 2024?",
+   "relevant_document_ids": [
+    "annual-report-fy2023",
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "48.2",
+    "61.7"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m04",
+   "question": "Why did revenue fall in the third quarter of 2024, and how was the price increase involved?",
+   "relevant_document_ids": [
+    "annual-report-fy2024",
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "churn",
+    "Starter"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m05",
+   "question": "What second factor must engineers with production access use, and after how many days can a new engineer get production access?",
+   "relevant_document_ids": [
+    "access-security-standard",
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "hardware security key",
+    "30"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m06",
+   "question": "After a data breach, how quickly must customers be notified, and how long are security audit logs kept for the investigation?",
+   "relevant_document_ids": [
+    "incident-response-runbook",
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "72",
+    "400"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m07",
+   "question": "Compare the free trial length in 2023 with the free trial length in 2024.",
+   "relevant_document_ids": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "14",
+    "30"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m08",
+   "question": "How many more employees did Quillmere have at the end of 2024 than at the end of 2023?",
+   "relevant_document_ids": [
+    "annual-report-fy2023",
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "412",
+    "486"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m09",
+   "question": "What approval does a 2,500 USD business trip need, and what approval does a 2,500 USD purchase need?",
+   "relevant_document_ids": [
+    "travel-expense-policy",
+    "procurement-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "director"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m10",
+   "question": "How much storage per user did the Team plan include in 2023 versus 2024?",
+   "relevant_document_ids": [
+    "pricing-2023",
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "100 GB",
+    "250 GB"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m11",
+   "question": "How long are support tickets retained, and how fast does a Team customer get a first response?",
+   "relevant_document_ids": [
+    "data-retention-policy",
+    "support-sla"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3 years",
+    "8 business hours"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "m12",
+   "question": "How does webhook signing differ between Atlas API v2 and v3?",
+   "relevant_document_ids": [
+    "atlas-api-v2",
+    "atlas-api-v3"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "not signed",
+    "HMAC-SHA256"
+   ],
+   "conversation_context": [],
+   "difficulty": "hard",
+   "category": "multi_document",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "u01",
+   "question": "Which company provides Quillmere's dental insurance?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u02",
+   "question": "How many days of paid leave do contractors get?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u03",
+   "question": "What was Quillmere's revenue in fiscal year 2025?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u04",
+   "question": "What is the rate limit for Atlas API v4?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u05",
+   "question": "How much does Quillmere reimburse for airport parking?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u06",
+   "question": "Who is Quillmere's chief executive officer?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u07",
+   "question": "What was the price of the Starter plan in 2022?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u08",
+   "question": "How many forklifts does the warehouse own?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u09",
+   "question": "What is the maximum payload for Atlas API v1?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u10",
+   "question": "On which stock exchange is Quillmere listed?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u11",
+   "question": "How much does Quillmere reimburse for gym memberships?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u12",
+   "question": "Which programming language is the Atlas API written in?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u13",
+   "question": "How many paying customers did Quillmere have at the end of 2022?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u14",
+   "question": "What is the street address of the Lisbon office?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "u15",
+   "question": "How long are video call recordings retained?",
+   "relevant_document_ids": [],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [],
+   "conversation_context": [],
+   "difficulty": "medium",
+   "category": "unanswerable",
+   "provenance": "ai_generated",
+   "answerable": false
+  },
+  {
+   "case_id": "c01",
+   "question": "And what about version 2?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "600"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What is the rate limit for Atlas API v3?"
+    },
+    {
+     "role": "assistant",
+     "content": "1,200 requests per minute per OAuth client."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c02",
+   "question": "What about the secondary caregiver?",
+   "relevant_document_ids": [
+    "leave-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "6 weeks"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "How long is the primary caregiver's parental leave?"
+    },
+    {
+     "role": "assistant",
+     "content": "20 weeks, fully paid."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c03",
+   "question": "And in the following year?",
+   "relevant_document_ids": [
+    "annual-report-fy2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "61.7"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What was Quillmere's revenue in fiscal year 2023?"
+    },
+    {
+     "role": "assistant",
+     "content": "48.2 million USD."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c04",
+   "question": "And weekly backups?",
+   "relevant_document_ids": [
+    "data-retention-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "1 year"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "How long are daily backups kept?"
+    },
+    {
+     "role": "assistant",
+     "content": "35 days."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c05",
+   "question": "How much storage does that plan include?",
+   "relevant_document_ids": [
+    "pricing-2024"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "20 GB"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What is the monthly Starter price in 2024?"
+    },
+    {
+     "role": "assistant",
+     "content": "24 USD per user per month."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c06",
+   "question": "And a SEV2 page?",
+   "relevant_document_ids": [
+    "incident-response-runbook"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "15 minutes"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "How fast must a SEV1 page be acknowledged?"
+    },
+    {
+     "role": "assistant",
+     "content": "Within 5 minutes."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c07",
+   "question": "Which cities count as high-cost?",
+   "relevant_document_ids": [
+    "travel-expense-policy"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "London",
+    "Tokyo"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What is the hotel cap in standard cities?"
+    },
+    {
+     "role": "assistant",
+     "content": "180 USD per night."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c08",
+   "question": "What about documentation-only changes?",
+   "relevant_document_ids": [
+    "engineering-onboarding"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "1"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "How many approving reviews do service changes need?"
+    },
+    {
+     "role": "assistant",
+     "content": "2 approving reviews."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c09",
+   "question": "How often must forklift certification be renewed?",
+   "relevant_document_ids": [
+    "warehouse-safety"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "3 years"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What is the indoor forklift speed limit?"
+    },
+    {
+     "role": "assistant",
+     "content": "8 km/h."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  },
+  {
+   "case_id": "c10",
+   "question": "Which status code do v2 requests return after that date?",
+   "relevant_document_ids": [
+    "atlas-api-v2"
+   ],
+   "relevant_chunk_ids": [],
+   "expected_keywords": [
+    "410"
+   ],
+   "conversation_context": [
+    {
+     "role": "user",
+     "content": "What is the Atlas API v2 sunset date?"
+    },
+    {
+     "role": "assistant",
+     "content": "30 June 2025."
+    }
+   ],
+   "difficulty": "medium",
+   "category": "follow_up",
+   "provenance": "ai_generated",
+   "answerable": true
+  }
+ ]
+}

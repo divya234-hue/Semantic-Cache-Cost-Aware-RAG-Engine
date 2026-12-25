@@ -8,25 +8,21 @@
   font-optical-sizing: auto;
   font-weight: 400;
 }
-
 * {
   box-sizing: border-box;
 }
-
 body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background: #f5f6f8;
 }
-
 button,
 input,
 select,
 textarea {
   font: inherit;
 }
-
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -39,4 +35,4 @@ textarea:focus-visible {
 ::selection {
   color: #2a216c;
   background: #e7e4ff;
-}
+}                                

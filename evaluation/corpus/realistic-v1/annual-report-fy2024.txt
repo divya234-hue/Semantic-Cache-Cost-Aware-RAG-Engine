@@ -1,0 +1,15 @@
+Quillmere Systems Annual Report, Fiscal Year 2024
+
+Fiscal year. Quillmere's fiscal year 2024 ran from 1 January to 31 December 2024.
+
+Revenue. Revenue for fiscal year 2024 was 61.7 million USD, an increase of 28 percent over fiscal year 2023. Subscription revenue made up 94 percent of the total.
+
+Profitability. Gross margin improved to 74 percent. The company recorded net income of 2.1 million USD, its first profitable year.
+
+Customers. Quillmere ended 2024 with 3,840 paying customers. Net revenue retention was 121 percent.
+
+People. Headcount at the end of 2024 was 486 employees. Research and development spending was 18.9 million USD.
+
+Third quarter. Revenue in the third quarter of 2024 fell 4 percent compared with the second quarter. The decline came from churn among small-business customers on the Starter plan after the April 2024 price increase. In response, Quillmere reintroduced a discounted monthly Starter offer in October 2024 and added an onboarding call for new small-business accounts. Revenue grew again in the fourth quarter.
+
+Highlights. Atlas API v3 became generally available in 2024.

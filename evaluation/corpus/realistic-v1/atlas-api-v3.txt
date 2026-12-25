@@ -1,0 +1,19 @@
+Atlas API v3 Reference
+
+Status. Atlas API v3 is the current, supported version of the Atlas API.
+
+Base URL. All v3 endpoints live under https://api.quillmere.example/v3.
+
+Authentication. Version 3 uses OAuth 2.0 with the client credentials grant. Access tokens expire after 60 minutes and must be refreshed by requesting a new token.
+
+Rate limits. Version 3 allows 1,200 requests per minute per OAuth client, with a burst allowance of 100 requests. Requests above the limit receive HTTP 429 with a Retry-After header.
+
+Pagination. List endpoints use cursor-based pagination. Pass the next_cursor value from the previous response. The maximum page size is 500 items.
+
+Payloads. The maximum request payload in v3 is 20 MB. Timestamps are returned as ISO 8601 strings in UTC.
+
+Idempotency. POST requests accept an Idempotency-Key header. Idempotency keys are retained for 24 hours.
+
+Webhooks. Version 3 webhooks are retried up to 8 times with exponential backoff over 24 hours. Every v3 webhook is signed with HMAC-SHA256 in the X-Atlas-Signature header.
+
+Errors. Errors follow RFC 9457 problem details, with type, title, status and detail fields.

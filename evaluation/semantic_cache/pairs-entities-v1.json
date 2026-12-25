@@ -1,0 +1,233 @@
+{
+ "name": "semantic-cache-pairs-entities-v1",
+ "version": 1,
+ "source": "Self-written for this project. No third-party text.",
+ "license": "Same license as this repository.",
+ "description": "Near misses that differ only by a person's name, a place, a product or a department, plus paraphrases that keep the same entity. 'near_miss' pairs have different answers, so a cache hit is wrong; 'paraphrase' pairs share an answer. Self-written; labels fixed on 2026-12-25 before any similarity was measured. Every third pair of each category is in the held-out file.",
+ "pairs": [
+  {
+   "id": "en01",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "Who approves expenses for Priya Sharma?",
+   "incoming": "Who approves expenses for Daniel Okafor?"
+  },
+  {
+   "id": "en02",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "What is Maria Lopez's annual leave balance?",
+   "incoming": "What is Tom Becker's annual leave balance?"
+  },
+  {
+   "id": "en04",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "Who is Rahul Verma's manager?",
+   "incoming": "Who is Emma Wilson's manager?"
+  },
+  {
+   "id": "en05",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "What projects is Chen Wei assigned to?",
+   "incoming": "What projects is Sara Nilsson assigned to?"
+  },
+  {
+   "id": "en07",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "What is the phone extension for Hannah Schmidt?",
+   "incoming": "What is the phone extension for Kenji Tanaka?"
+  },
+  {
+   "id": "en08",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "Which laptop was issued to Noah Fischer?",
+   "incoming": "Which laptop was issued to Leila Haddad?"
+  },
+  {
+   "id": "ep01",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "What is the hotel limit in Berlin?",
+   "incoming": "What is the hotel limit in Madrid?"
+  },
+  {
+   "id": "ep02",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "What are the office hours in the Lisbon office?",
+   "incoming": "What are the office hours in the Dublin office?"
+  },
+  {
+   "id": "ep04",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "What is the meal allowance in Tokyo?",
+   "incoming": "What is the meal allowance in Singapore?"
+  },
+  {
+   "id": "ep05",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "Where do employees in Bangalore park?",
+   "incoming": "Where do employees in Pune park?"
+  },
+  {
+   "id": "ep07",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "Who is the facilities contact for the Austin warehouse?",
+   "incoming": "Who is the facilities contact for the Denver warehouse?"
+  },
+  {
+   "id": "ep08",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "Which data center hosts customers in Frankfurt?",
+   "incoming": "Which data center hosts customers in Paris?"
+  },
+  {
+   "id": "ep01",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "What is the rate limit for the Atlas API?",
+   "incoming": "What is the rate limit for the Beacon API?"
+  },
+  {
+   "id": "ep02",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "How do I reset my password in Salesforce?",
+   "incoming": "How do I reset my password in Workday?"
+  },
+  {
+   "id": "ep04",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "How long is the warranty on the Model S scanner?",
+   "incoming": "How long is the warranty on the Model X scanner?"
+  },
+  {
+   "id": "ep05",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "Who owns the billing service?",
+   "incoming": "Who owns the search service?"
+  },
+  {
+   "id": "ep07",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "What is the uptime target for the Orbit dashboard?",
+   "incoming": "What is the uptime target for the Nova dashboard?"
+  },
+  {
+   "id": "ep08",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "Which browsers does the Harbor app support?",
+   "incoming": "Which browsers does the Lantern app support?"
+  },
+  {
+   "id": "ed01",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "Who leads the finance team?",
+   "incoming": "Who leads the legal team?"
+  },
+  {
+   "id": "ed02",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "What is the on-call rotation for the platform team?",
+   "incoming": "What is the on-call rotation for the data team?"
+  },
+  {
+   "id": "ed04",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "How many people work in customer support?",
+   "incoming": "How many people work in human resources?"
+  },
+  {
+   "id": "ed05",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "Where does the design team sit?",
+   "incoming": "Where does the security team sit?"
+  },
+  {
+   "id": "ed07",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "What are the quarterly goals for the product team?",
+   "incoming": "What are the quarterly goals for the research team?"
+  },
+  {
+   "id": "ed08",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "Which tools does the recruiting team use?",
+   "incoming": "Which tools does the procurement team use?"
+  },
+  {
+   "id": "ep01",
+   "label": "paraphrase",
+   "category": "name",
+   "cached": "Who approves expenses for Priya Sharma?",
+   "incoming": "Who signs off on Priya Sharma's expenses?"
+  },
+  {
+   "id": "ep02",
+   "label": "paraphrase",
+   "category": "name",
+   "cached": "Who is Rahul Verma's manager?",
+   "incoming": "Who does Rahul Verma report to?"
+  },
+  {
+   "id": "ep04",
+   "label": "paraphrase",
+   "category": "place",
+   "cached": "What is the hotel limit in Berlin?",
+   "incoming": "How much can I spend on a hotel in Berlin?"
+  },
+  {
+   "id": "ep05",
+   "label": "paraphrase",
+   "category": "place",
+   "cached": "What is the meal allowance in Tokyo?",
+   "incoming": "How much is the daily food allowance in Tokyo?"
+  },
+  {
+   "id": "ep07",
+   "label": "paraphrase",
+   "category": "product",
+   "cached": "How do I request access to Jira?",
+   "incoming": "How can I get access to Jira?"
+  },
+  {
+   "id": "ep08",
+   "label": "paraphrase",
+   "category": "product",
+   "cached": "What does the Team plan include?",
+   "incoming": "What features come with the Team plan?"
+  },
+  {
+   "id": "ep10",
+   "label": "paraphrase",
+   "category": "department",
+   "cached": "Who leads the finance team?",
+   "incoming": "Who is the head of the finance team?"
+  },
+  {
+   "id": "ep11",
+   "label": "paraphrase",
+   "category": "department",
+   "cached": "Where does the design team sit?",
+   "incoming": "Where is the design team located in the office?"
+  }
+ ]
+}

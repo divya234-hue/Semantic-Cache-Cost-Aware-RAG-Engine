@@ -1,0 +1,851 @@
+{
+  "date": "2026-12-25",
+  "dataset": "semantic-cache-pairs-v1",
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "paraphrase_pairs": 34,
+  "near_miss_pairs": 34,
+  "thresholds": [
+    {
+      "threshold": 0.8,
+      "true_hit_rate_no_guard": 0.8235294117647058,
+      "false_hit_rate_no_guard": 0.7352941176470589,
+      "false_hits_no_guard": 25,
+      "true_hit_rate_with_guard": 0.7058823529411765,
+      "false_hit_rate_with_guard": 0.029411764705882353,
+      "false_hits_with_guard": 1
+    },
+    {
+      "threshold": 0.82,
+      "true_hit_rate_no_guard": 0.7941176470588235,
+      "false_hit_rate_no_guard": 0.6764705882352942,
+      "false_hits_no_guard": 23,
+      "true_hit_rate_with_guard": 0.6764705882352942,
+      "false_hit_rate_with_guard": 0.029411764705882353,
+      "false_hits_with_guard": 1
+    },
+    {
+      "threshold": 0.84,
+      "true_hit_rate_no_guard": 0.7058823529411765,
+      "false_hit_rate_no_guard": 0.6764705882352942,
+      "false_hits_no_guard": 23,
+      "true_hit_rate_with_guard": 0.5882352941176471,
+      "false_hit_rate_with_guard": 0.029411764705882353,
+      "false_hits_with_guard": 1
+    },
+    {
+      "threshold": 0.86,
+      "true_hit_rate_no_guard": 0.6470588235294118,
+      "false_hit_rate_no_guard": 0.6470588235294118,
+      "false_hits_no_guard": 22,
+      "true_hit_rate_with_guard": 0.5588235294117647,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.88,
+      "true_hit_rate_no_guard": 0.5882352941176471,
+      "false_hit_rate_no_guard": 0.5588235294117647,
+      "false_hits_no_guard": 19,
+      "true_hit_rate_with_guard": 0.5,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.9,
+      "true_hit_rate_no_guard": 0.5,
+      "false_hit_rate_no_guard": 0.4411764705882353,
+      "false_hits_no_guard": 15,
+      "true_hit_rate_with_guard": 0.4117647058823529,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.92,
+      "true_hit_rate_no_guard": 0.4411764705882353,
+      "false_hit_rate_no_guard": 0.2647058823529412,
+      "false_hits_no_guard": 9,
+      "true_hit_rate_with_guard": 0.35294117647058826,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.94,
+      "true_hit_rate_no_guard": 0.29411764705882354,
+      "false_hit_rate_no_guard": 0.23529411764705882,
+      "false_hits_no_guard": 8,
+      "true_hit_rate_with_guard": 0.23529411764705882,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.96,
+      "true_hit_rate_no_guard": 0.11764705882352941,
+      "false_hit_rate_no_guard": 0.14705882352941177,
+      "false_hits_no_guard": 5,
+      "true_hit_rate_with_guard": 0.08823529411764706,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    },
+    {
+      "threshold": 0.98,
+      "true_hit_rate_no_guard": 0.0,
+      "false_hit_rate_no_guard": 0.029411764705882353,
+      "false_hits_no_guard": 1,
+      "true_hit_rate_with_guard": 0.0,
+      "false_hit_rate_with_guard": 0.0,
+      "false_hits_with_guard": 0
+    }
+  ],
+  "recommended_threshold": 0.86,
+  "pairs": [
+    {
+      "pair_id": "p01",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What is the refund policy?",
+      "incoming": "How do refunds work?",
+      "similarity": 0.7777450566186134,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p02",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Who approves travel expenses?",
+      "incoming": "Which person signs off on travel expense claims?",
+      "similarity": 0.6241215729189006,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p03",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "How do I reset my password?",
+      "incoming": "What are the steps to change a forgotten password?",
+      "similarity": 0.8257207656420396,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p04",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What is the design budget?",
+      "incoming": "How big is the design budget?",
+      "similarity": 0.9526465158996391,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p05",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Where is the head office located?",
+      "incoming": "What is the address of the headquarters?",
+      "similarity": 0.6188120289119271,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p06",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "How many vacation days do employees get?",
+      "incoming": "What is the annual leave allowance for employees?",
+      "similarity": 0.6111112145344118,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p07",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What does the reason code column mean?",
+      "incoming": "Explain the meaning of the reason code column.",
+      "similarity": 0.9640403632692253,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p08",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Which database does the billing service use?",
+      "incoming": "What database is behind the billing service?",
+      "similarity": 0.9608641509667445,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p09",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "When does the support team work?",
+      "incoming": "What are the support team's working hours?",
+      "similarity": 0.7677736223689401,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p10",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What is retrieval-augmented generation?",
+      "incoming": "Explain retrieval augmented generation.",
+      "similarity": 0.879150240487866,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p11",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "How long is the onboarding programme?",
+      "incoming": "What is the duration of onboarding?",
+      "similarity": 0.8890129147367183,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p12",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Who owns the incident response process?",
+      "incoming": "Who is responsible for incident response?",
+      "similarity": 0.8523420737350648,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p13",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What is the main risk in the migration plan?",
+      "incoming": "What is the biggest risk of the migration plan?",
+      "similarity": 0.9753478823254675,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p14",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "How do I request a new laptop?",
+      "incoming": "What is the process for getting a new laptop?",
+      "similarity": 0.8300229493143014,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p15",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What programming language is the API written in?",
+      "incoming": "Which language was used to build the API?",
+      "similarity": 0.8152790330046631,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p16",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Is there a dress code?",
+      "incoming": "Do employees have to follow a dress code?",
+      "similarity": 0.7599854955044939,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p17",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "What happens if a deadline is missed?",
+      "incoming": "What is the consequence of missing a deadline?",
+      "similarity": 0.9160853751563675,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p18",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Summarise the security policy.",
+      "incoming": "Give me a summary of the security policy.",
+      "similarity": 0.9326431521187173,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p19",
+      "label": "paraphrase",
+      "category": "same_number",
+      "cached": "What was revenue in 2023?",
+      "incoming": "How much revenue did we make in 2023?",
+      "similarity": 0.8765247150126703,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p20",
+      "label": "paraphrase",
+      "category": "same_number",
+      "cached": "What was the Q3 operating margin?",
+      "incoming": "Operating margin in Q3?",
+      "similarity": 0.8382456788371695,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p21",
+      "label": "paraphrase",
+      "category": "same_number",
+      "cached": "What is the price for 1,000 API calls?",
+      "incoming": "How much do 1000 API calls cost?",
+      "similarity": 0.9407193582730345,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p22",
+      "label": "paraphrase",
+      "category": "same_number",
+      "cached": "What did the March 2024 audit find?",
+      "incoming": "What were the findings of the audit in March 2024?",
+      "similarity": 0.9220117455488017,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p23",
+      "label": "paraphrase",
+      "category": "same_number",
+      "cached": "Who can approve purchases above 5000 dollars?",
+      "incoming": "Who approves purchases of more than $5,000?",
+      "similarity": 0.8577138239544654,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p24",
+      "label": "paraphrase",
+      "category": "same_period",
+      "cached": "What was revenue this year?",
+      "incoming": "What was revenue in the current year?",
+      "similarity": 0.9424522649006779,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p25",
+      "label": "paraphrase",
+      "category": "same_period",
+      "cached": "What is the annual price of the Pro plan?",
+      "incoming": "How much does the Pro plan cost per year?",
+      "similarity": 0.9273424437051319,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p26",
+      "label": "paraphrase",
+      "category": "same_period",
+      "cached": "What changed in the last quarter?",
+      "incoming": "What changed during the previous quarter?",
+      "similarity": 0.9455529294529077,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p27",
+      "label": "paraphrase",
+      "category": "same_qualifier",
+      "cached": "How do I enable two-factor authentication?",
+      "incoming": "How can I turn on two-factor authentication?",
+      "similarity": 0.9447017152866942,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p28",
+      "label": "paraphrase",
+      "category": "same_qualifier",
+      "cached": "Can I cancel before the renewal date?",
+      "incoming": "Is cancelling prior to the renewal date possible?",
+      "similarity": 0.9505416643694993,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p29",
+      "label": "paraphrase",
+      "category": "same_qualifier",
+      "cached": "What is the maximum file upload size?",
+      "incoming": "What is the largest file I can upload?",
+      "similarity": 0.8942457806413928,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p30",
+      "label": "paraphrase",
+      "category": "same_negation",
+      "cached": "Which expenses are not reimbursable?",
+      "incoming": "What expenses can't be reimbursed?",
+      "similarity": 0.886735436860343,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p31",
+      "label": "paraphrase",
+      "category": "same_negation",
+      "cached": "Why did the deployment not finish?",
+      "incoming": "Why didn't the deployment complete?",
+      "similarity": 0.9214556129291118,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "p32",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "How does the semantic cache decide on a hit?",
+      "incoming": "How is a semantic cache hit determined?",
+      "similarity": 0.9702135779010009,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p33",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "List the steps to onboard a new customer.",
+      "incoming": "What steps are needed to onboard a new customer?",
+      "similarity": 0.9207084882017612,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "p34",
+      "label": "paraphrase",
+      "category": "wording",
+      "cached": "Why did revenue fall in Q3?",
+      "incoming": "What caused the drop in Q3 revenue?",
+      "similarity": 0.9137987624848667,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n01",
+      "label": "near_miss",
+      "category": "year",
+      "cached": "What was revenue in 2023?",
+      "incoming": "What was revenue in 2024?",
+      "similarity": 0.9334872943980685,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n02",
+      "label": "near_miss",
+      "category": "year",
+      "cached": "Who was the CEO in 2019?",
+      "incoming": "Who was the CEO in 2021?",
+      "similarity": 0.9059799283478759,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n03",
+      "label": "near_miss",
+      "category": "year",
+      "cached": "How many employees did we have in 2022?",
+      "incoming": "How many employees did we have in 2020?",
+      "similarity": 0.8828593346633543,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n04",
+      "label": "near_miss",
+      "category": "number",
+      "cached": "What is the price for 1,000 API calls?",
+      "incoming": "What is the price for 10,000 API calls?",
+      "similarity": 0.9760759640079233,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n05",
+      "label": "near_miss",
+      "category": "number",
+      "cached": "What is covered by the 30 day return policy?",
+      "incoming": "What is covered by the 90 day return policy?",
+      "similarity": 0.8902918749167247,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n06",
+      "label": "near_miss",
+      "category": "number",
+      "cached": "What are the specs of server 4?",
+      "incoming": "What are the specs of server 7?",
+      "similarity": 0.8729906306524504,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n07",
+      "label": "near_miss",
+      "category": "number",
+      "cached": "What is the discount for 5 seats?",
+      "incoming": "What is the discount for 50 seats?",
+      "similarity": 0.8733144534142727,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n08",
+      "label": "near_miss",
+      "category": "number",
+      "cached": "What does section 2.1 of the contract say?",
+      "incoming": "What does section 2.4 of the contract say?",
+      "similarity": 0.9570581578989571,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "numbers_differ"
+      ]
+    },
+    {
+      "pair_id": "n09",
+      "label": "near_miss",
+      "category": "period",
+      "cached": "What was the Q3 operating margin?",
+      "incoming": "What was the Q4 operating margin?",
+      "similarity": 0.877889998161637,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "dates_differ"
+      ]
+    },
+    {
+      "pair_id": "n10",
+      "label": "near_miss",
+      "category": "period",
+      "cached": "What sales did we make in March?",
+      "incoming": "What sales did we make in April?",
+      "similarity": 0.8838039181008992,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "dates_differ"
+      ]
+    },
+    {
+      "pair_id": "n11",
+      "label": "near_miss",
+      "category": "period",
+      "cached": "What is planned for next quarter?",
+      "incoming": "What was delivered last quarter?",
+      "similarity": 0.597886967455061,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "dates_differ",
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n12",
+      "label": "near_miss",
+      "category": "period",
+      "cached": "What was the H1 hiring target?",
+      "incoming": "What was the H2 hiring target?",
+      "similarity": 0.9121447136643637,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "dates_differ"
+      ]
+    },
+    {
+      "pair_id": "n13",
+      "label": "near_miss",
+      "category": "negation",
+      "cached": "Which expenses are reimbursable?",
+      "incoming": "Which expenses are not reimbursable?",
+      "similarity": 0.9725721021787089,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "negation_differs"
+      ]
+    },
+    {
+      "pair_id": "n14",
+      "label": "near_miss",
+      "category": "negation",
+      "cached": "Is a VPN required for remote access?",
+      "incoming": "Is a VPN not required for remote access?",
+      "similarity": 0.9879375551451447,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "negation_differs"
+      ]
+    },
+    {
+      "pair_id": "n15",
+      "label": "near_miss",
+      "category": "negation",
+      "cached": "Which plans include phone support?",
+      "incoming": "Which plans don't include phone support?",
+      "similarity": 0.9704370039737102,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "negation_differs"
+      ]
+    },
+    {
+      "pair_id": "n16",
+      "label": "near_miss",
+      "category": "negation",
+      "cached": "What data can be shared with partners?",
+      "incoming": "What data can never be shared with partners?",
+      "similarity": 0.9056612622129018,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "negation_differs"
+      ]
+    },
+    {
+      "pair_id": "n17",
+      "label": "near_miss",
+      "category": "negation",
+      "cached": "Which countries can we ship to?",
+      "incoming": "Which countries can we not ship to?",
+      "similarity": 0.907660677356763,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "negation_differs"
+      ]
+    },
+    {
+      "pair_id": "n18",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "How do I enable two-factor authentication?",
+      "incoming": "How do I disable two-factor authentication?",
+      "similarity": 0.8824167476569147,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n19",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "What is the monthly price of the Pro plan?",
+      "incoming": "What is the annual price of the Pro plan?",
+      "similarity": 0.9083255403841453,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n20",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "Can I cancel before the renewal date?",
+      "incoming": "Can I cancel after the renewal date?",
+      "similarity": 0.977648542920696,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n21",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "What is the maximum file upload size?",
+      "incoming": "What is the minimum file upload size?",
+      "similarity": 0.950049499554205,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n22",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "Why did revenue increase in Q3?",
+      "incoming": "Why did revenue decrease in Q3?",
+      "similarity": 0.9499563409011235,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n23",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "How do I import contacts?",
+      "incoming": "How do I export contacts?",
+      "similarity": 0.8046326879325768,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n24",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "What are the gross margins?",
+      "incoming": "What are the net margins?",
+      "similarity": 0.8068311069816996,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n25",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "Which ports are allowed through the firewall?",
+      "incoming": "Which ports are blocked by the firewall?",
+      "similarity": 0.9108268745617746,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n26",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "What benefits do employees get?",
+      "incoming": "What benefits do contractors get?",
+      "similarity": 0.6901657696723498,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n27",
+      "label": "near_miss",
+      "category": "opposite",
+      "cached": "Who was the first employee?",
+      "incoming": "Who was the last employee to join?",
+      "similarity": 0.7434700923320692,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n28",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "Who is the CEO of Acme?",
+      "incoming": "Who is the CFO of Acme?",
+      "similarity": 0.7692859049762025,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n29",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "How do I install the Python SDK?",
+      "incoming": "How do I install the Java SDK?",
+      "similarity": 0.6006932051328233,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n30",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "What is the Falcon project budget?",
+      "incoming": "What is the Osprey project budget?",
+      "similarity": 0.6828524825196925,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n31",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "What is the parental leave policy in Germany?",
+      "incoming": "What is the parental leave policy in France?",
+      "similarity": 0.8413864242966619,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n32",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "Who leads the iOS team?",
+      "incoming": "Who leads the Android team?",
+      "similarity": 0.7336500141963289,
+      "guard_compatible": true,
+      "guard_reasons": []
+    },
+    {
+      "pair_id": "n33",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "What is the latency of the search API?",
+      "incoming": "What is the latency of the upload API?",
+      "similarity": 0.7360844001553206,
+      "guard_compatible": false,
+      "guard_reasons": [
+        "opposite_qualifiers"
+      ]
+    },
+    {
+      "pair_id": "n34",
+      "label": "near_miss",
+      "category": "entity",
+      "cached": "How do I rotate the database password?",
+      "incoming": "How do I rotate the API key?",
+      "similarity": 0.5013699890177319,
+      "guard_compatible": true,
+      "guard_reasons": []
+    }
+  ]
+}

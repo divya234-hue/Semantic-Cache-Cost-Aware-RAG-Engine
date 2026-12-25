@@ -1,5 +1,6 @@
 import math
 import re
+import threading
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
@@ -351,18 +352,24 @@ class Reranker(Protocol):
 
 
 class CrossEncoderReranker:
+    # Reranking runs outside the tenant lock, and a model's fast tokenizer is not guaranteed to
+    # be thread-safe. Class-level so the lock also exists on instances built without __init__.
+    _lock = threading.Lock()
+
     def __init__(self, model_name: str) -> None:
         from sentence_transformers import CrossEncoder
 
         self.model = CrossEncoder(model_name)
+        self._lock = threading.Lock()
 
     def rerank(self, query: str, candidates: list[RetrievedChunk]) -> list[RetrievedChunk]:
         if not candidates:
             return []
-        scores = self.model.predict(
-            [[query, item.chunk.text] for item in candidates],
-            show_progress_bar=False,
-        )
+        with self._lock:
+            scores = self.model.predict(
+                [[query, item.chunk.text] for item in candidates],
+                show_progress_bar=False,
+            )
         reranked = [
             replace(item, rerank_score=float(score))
             for item, score in zip(candidates, scores, strict=True)

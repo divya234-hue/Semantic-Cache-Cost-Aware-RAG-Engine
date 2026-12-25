@@ -1,0 +1,34 @@
+{
+  "name": "semantic-cache-pairs-holdout-v1",
+  "version": 1,
+  "source": "Self-written for this project. No third-party text.",
+  "license": "Same license as this repository.",
+  "description": "Held-out pairs written after the guard was revised and before it was measured on them. Used only to check the revised guard; never used to change it.",
+  "pairs": [
+    {"id": "h-p01", "label": "paraphrase", "category": "wording", "cached": "How do I add a new team member to the workspace?", "incoming": "What is the way to invite someone to the workspace?"},
+    {"id": "h-p02", "label": "paraphrase", "category": "wording", "cached": "Which regions is the service hosted in?", "incoming": "Where is the service hosted?"},
+    {"id": "h-p03", "label": "paraphrase", "category": "same_number", "cached": "What was the churn rate in 2022?", "incoming": "Customer churn rate for 2022?"},
+    {"id": "h-p04", "label": "paraphrase", "category": "one_sided_qualifier", "cached": "What is the price of the Team plan?", "incoming": "How much is the monthly price of the Team plan?"},
+    {"id": "h-p05", "label": "paraphrase", "category": "one_sided_qualifier", "cached": "Who signs contracts for the company?", "incoming": "Which employee signs contracts for the company?"},
+    {"id": "h-p06", "label": "paraphrase", "category": "same_qualifier", "cached": "How do I disable email notifications?", "incoming": "How can I turn off email notifications?"},
+    {"id": "h-p07", "label": "paraphrase", "category": "same_negation", "cached": "What happens if a payment is not received?", "incoming": "What happens when a payment isn't received?"},
+    {"id": "h-p08", "label": "paraphrase", "category": "wording", "cached": "What is the escalation path for a security incident?", "incoming": "How is a security incident escalated?"},
+    {"id": "h-p09", "label": "paraphrase", "category": "same_period", "cached": "What are the goals for next quarter?", "incoming": "What goals are set for the coming quarter?"},
+    {"id": "h-p10", "label": "paraphrase", "category": "wording", "cached": "Describe the data retention policy.", "incoming": "How long is data retained?"},
+    {"id": "h-p11", "label": "paraphrase", "category": "same_number", "cached": "What is included in the 14 day trial?", "incoming": "What does the fourteen day trial include?"},
+    {"id": "h-p12", "label": "paraphrase", "category": "wording", "cached": "Why was the release delayed?", "incoming": "What caused the release delay?"},
+
+    {"id": "h-n01", "label": "near_miss", "category": "year", "cached": "What was the churn rate in 2022?", "incoming": "What was the churn rate in 2023?"},
+    {"id": "h-n02", "label": "near_miss", "category": "number", "cached": "What is included in the 14 day trial?", "incoming": "What is included in the 30 day trial?"},
+    {"id": "h-n03", "label": "near_miss", "category": "period", "cached": "What are the goals for next quarter?", "incoming": "What were the results last quarter?"},
+    {"id": "h-n04", "label": "near_miss", "category": "negation", "cached": "Which devices are supported?", "incoming": "Which devices are not supported?"},
+    {"id": "h-n05", "label": "near_miss", "category": "negation", "cached": "Can guests access the shared drive?", "incoming": "Can guests never access the shared drive?"},
+    {"id": "h-n06", "label": "near_miss", "category": "opposite", "cached": "How do I disable email notifications?", "incoming": "How do I enable email notifications?"},
+    {"id": "h-n07", "label": "near_miss", "category": "opposite", "cached": "What is the weekly report schedule?", "incoming": "What is the monthly report schedule?"},
+    {"id": "h-n08", "label": "near_miss", "category": "opposite", "cached": "How do I upload a dataset?", "incoming": "How do I download a dataset?"},
+    {"id": "h-n09", "label": "near_miss", "category": "opposite", "cached": "Which fields are required in the form?", "incoming": "Which fields are optional in the form?"},
+    {"id": "h-n10", "label": "near_miss", "category": "entity", "cached": "What is the SLA for the Enterprise plan?", "incoming": "What is the SLA for the Starter plan?"},
+    {"id": "h-n11", "label": "near_miss", "category": "entity", "cached": "Who is the product manager for search?", "incoming": "Who is the engineering manager for search?"},
+    {"id": "h-n12", "label": "near_miss", "category": "opposite", "cached": "What were the reasons for the increase in costs?", "incoming": "What were the reasons for the decrease in costs?"}
+  ]
+}

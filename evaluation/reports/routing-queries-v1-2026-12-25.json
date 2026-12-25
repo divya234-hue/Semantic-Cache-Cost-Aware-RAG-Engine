@@ -1,0 +1,620 @@
+{
+  "date": "2026-12-25",
+  "dataset": "routing-queries-v1",
+  "premium_score": 4,
+  "splits": {
+    "dev": {
+      "count": 30,
+      "legacy_accuracy": 0.43333333333333335,
+      "new_accuracy": 0.9666666666666667,
+      "legacy_confusion": {
+        "economy": {
+          "economy": 3,
+          "standard": 3,
+          "premium": 3
+        },
+        "standard": {
+          "economy": 3,
+          "standard": 7,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 8,
+          "premium": 3
+        }
+      },
+      "new_confusion": {
+        "economy": {
+          "economy": 9,
+          "standard": 0,
+          "premium": 0
+        },
+        "standard": {
+          "economy": 1,
+          "standard": 9,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 0,
+          "premium": 11
+        }
+      }
+    },
+    "holdout": {
+      "count": 16,
+      "legacy_accuracy": 0.5,
+      "new_accuracy": 0.875,
+      "legacy_confusion": {
+        "economy": {
+          "economy": 2,
+          "standard": 2,
+          "premium": 1
+        },
+        "standard": {
+          "economy": 1,
+          "standard": 4,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 4,
+          "premium": 2
+        }
+      },
+      "new_confusion": {
+        "economy": {
+          "economy": 4,
+          "standard": 1,
+          "premium": 0
+        },
+        "standard": {
+          "economy": 1,
+          "standard": 4,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 0,
+          "premium": 6
+        }
+      }
+    },
+    "all": {
+      "count": 46,
+      "legacy_accuracy": 0.45652173913043476,
+      "new_accuracy": 0.9347826086956522,
+      "legacy_confusion": {
+        "economy": {
+          "economy": 5,
+          "standard": 5,
+          "premium": 4
+        },
+        "standard": {
+          "economy": 4,
+          "standard": 11,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 12,
+          "premium": 5
+        }
+      },
+      "new_confusion": {
+        "economy": {
+          "economy": 13,
+          "standard": 1,
+          "premium": 0
+        },
+        "standard": {
+          "economy": 2,
+          "standard": 13,
+          "premium": 0
+        },
+        "premium": {
+          "economy": 0,
+          "standard": 0,
+          "premium": 17
+        }
+      }
+    }
+  },
+  "queries": [
+    {
+      "id": "d01",
+      "split": "dev",
+      "label": "economy",
+      "query": "What is the design budget?",
+      "legacy": "premium",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d02",
+      "split": "dev",
+      "label": "economy",
+      "query": "What does the reason code column mean?",
+      "legacy": "premium",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d03",
+      "split": "dev",
+      "label": "premium",
+      "query": "Why did revenue fall in Q3 and what should we change?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "causal_why(+2)",
+        "asks_for_recommendation(+2)",
+        "multiple_questions(+2)"
+      ]
+    },
+    {
+      "id": "d04",
+      "split": "dev",
+      "label": "economy",
+      "query": "Who approves travel expenses?",
+      "legacy": "standard",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d05",
+      "split": "dev",
+      "label": "economy",
+      "query": "When does the support team start work?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d06",
+      "split": "dev",
+      "label": "economy",
+      "query": "Where is the head office?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d07",
+      "split": "dev",
+      "label": "economy",
+      "query": "How many vacation days do new employees get?",
+      "legacy": "standard",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d08",
+      "split": "dev",
+      "label": "economy",
+      "query": "Which database does the billing service use?",
+      "legacy": "standard",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d09",
+      "split": "dev",
+      "label": "economy",
+      "query": "Define retrieval-augmented generation.",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d10",
+      "split": "dev",
+      "label": "economy",
+      "query": "What is the multiple-choice section of the exam worth?",
+      "legacy": "premium",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d11",
+      "split": "dev",
+      "label": "standard",
+      "query": "Explain how cache invalidation works.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)"
+      ]
+    },
+    {
+      "id": "d12",
+      "split": "dev",
+      "label": "standard",
+      "query": "Summarise the security policy.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)"
+      ]
+    },
+    {
+      "id": "d13",
+      "split": "dev",
+      "label": "standard",
+      "query": "How do I reset my password?",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "mechanism_question(+1)"
+      ]
+    },
+    {
+      "id": "d14",
+      "split": "dev",
+      "label": "standard",
+      "query": "Describe the onboarding process for new engineers.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)",
+        "procedure(+1)"
+      ]
+    },
+    {
+      "id": "d15",
+      "split": "dev",
+      "label": "standard",
+      "query": "What are the steps to request a new laptop?",
+      "legacy": "economy",
+      "new": "standard",
+      "signals": [
+        "procedure(+1)"
+      ]
+    },
+    {
+      "id": "d16",
+      "split": "dev",
+      "label": "standard",
+      "query": "How does the semantic cache decide whether a stored answer can be reused?",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "mechanism_question(+1)"
+      ]
+    },
+    {
+      "id": "d17",
+      "split": "dev",
+      "label": "standard",
+      "query": "List the responsibilities of the incident commander during an outage.",
+      "legacy": "economy",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)"
+      ]
+    },
+    {
+      "id": "d18",
+      "split": "dev",
+      "label": "standard",
+      "query": "What does the data retention policy say about customer emails?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "d19",
+      "split": "dev",
+      "label": "standard",
+      "query": "Give an overview of the quarterly planning process.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)",
+        "procedure(+1)"
+      ]
+    },
+    {
+      "id": "d20",
+      "split": "dev",
+      "label": "standard",
+      "query": "What happens when a payment fails?",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": []
+    },
+    {
+      "id": "d21",
+      "split": "dev",
+      "label": "premium",
+      "query": "Compare the Pro and Enterprise plans for a team of 50 people.",
+      "legacy": "premium",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)"
+      ]
+    },
+    {
+      "id": "d22",
+      "split": "dev",
+      "label": "premium",
+      "query": "What are the trade-offs between hosting in the EU region versus the US region?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "comparison(+4)"
+      ]
+    },
+    {
+      "id": "d23",
+      "split": "dev",
+      "label": "premium",
+      "query": "Evaluate whether we should migrate the billing service to Postgres.",
+      "legacy": "premium",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)"
+      ]
+    },
+    {
+      "id": "d24",
+      "split": "dev",
+      "label": "premium",
+      "query": "Why are support tickets taking longer to resolve, and how could we reduce the backlog?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "causal_why(+2)",
+        "asks_for_recommendation(+2)",
+        "multiple_questions(+2)"
+      ]
+    },
+    {
+      "id": "d25",
+      "split": "dev",
+      "label": "premium",
+      "query": "What is the difference between the refund policy for annual plans and the one for monthly plans?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "comparison(+4)"
+      ]
+    },
+    {
+      "id": "d26",
+      "split": "dev",
+      "label": "premium",
+      "query": "Recommend a rollout plan for the new authentication system that minimises downtime.",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)"
+      ]
+    },
+    {
+      "id": "d27",
+      "split": "dev",
+      "label": "premium",
+      "query": "Which of the three vendor proposals offers the best value, and what are the risks of each?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "comparison(+4)",
+        "multiple_questions(+2)",
+        "multiple_items(+2)"
+      ]
+    },
+    {
+      "id": "d28",
+      "split": "dev",
+      "label": "premium",
+      "query": "How should we prioritise the security findings from the last audit given our limited engineering time?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "asks_for_recommendation(+2)",
+        "constraints(+2)"
+      ]
+    },
+    {
+      "id": "d29",
+      "split": "dev",
+      "label": "premium",
+      "query": "Analyse the causes of the outage on 3 March and propose changes to prevent it from happening again.",
+      "legacy": "premium",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)",
+        "longer_query(+1)"
+      ]
+    },
+    {
+      "id": "d30",
+      "split": "dev",
+      "label": "premium",
+      "query": "Is the current on-call rotation fair? What changes would make it more sustainable?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "asks_for_recommendation(+2)",
+        "multiple_questions(+2)"
+      ]
+    },
+    {
+      "id": "h01",
+      "split": "holdout",
+      "label": "economy",
+      "query": "Who owns the incident response process?",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "procedure(+1)"
+      ]
+    },
+    {
+      "id": "h02",
+      "split": "holdout",
+      "label": "economy",
+      "query": "What is the maximum upload size?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "h03",
+      "split": "holdout",
+      "label": "economy",
+      "query": "When was the last security audit?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "h04",
+      "split": "holdout",
+      "label": "economy",
+      "query": "What does the design review checklist contain?",
+      "legacy": "premium",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "h05",
+      "split": "holdout",
+      "label": "economy",
+      "query": "Which team maintains the reasoning engine?",
+      "legacy": "standard",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "h06",
+      "split": "holdout",
+      "label": "standard",
+      "query": "Explain the escalation process for priority one incidents.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)",
+        "procedure(+1)"
+      ]
+    },
+    {
+      "id": "h07",
+      "split": "holdout",
+      "label": "standard",
+      "query": "How do I configure single sign-on for my workspace?",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "mechanism_question(+1)"
+      ]
+    },
+    {
+      "id": "h08",
+      "split": "holdout",
+      "label": "standard",
+      "query": "Summarise the main points of the remote work policy.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)"
+      ]
+    },
+    {
+      "id": "h09",
+      "split": "holdout",
+      "label": "standard",
+      "query": "What are the requirements for a strong password?",
+      "legacy": "economy",
+      "new": "economy",
+      "signals": []
+    },
+    {
+      "id": "h10",
+      "split": "holdout",
+      "label": "standard",
+      "query": "Describe how documents are chunked before they are embedded.",
+      "legacy": "standard",
+      "new": "standard",
+      "signals": [
+        "explanation_instruction(+1)"
+      ]
+    },
+    {
+      "id": "h11",
+      "split": "holdout",
+      "label": "premium",
+      "query": "Contrast the two caching strategies and say which one suits read-heavy workloads.",
+      "legacy": "premium",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)",
+        "multiple_items(+2)"
+      ]
+    },
+    {
+      "id": "h12",
+      "split": "holdout",
+      "label": "premium",
+      "query": "Why did customer churn rise last quarter, and what should the success team do about it?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "causal_why(+2)",
+        "asks_for_recommendation(+2)",
+        "multiple_questions(+2)"
+      ]
+    },
+    {
+      "id": "h13",
+      "split": "holdout",
+      "label": "premium",
+      "query": "Should we build our own search index or keep using the managed service? Justify the answer.",
+      "legacy": "premium",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)",
+        "asks_for_recommendation(+2)"
+      ]
+    },
+    {
+      "id": "h14",
+      "split": "holdout",
+      "label": "premium",
+      "query": "What are the pros and cons of moving the weekly release to a daily release?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "comparison(+4)"
+      ]
+    },
+    {
+      "id": "h15",
+      "split": "holdout",
+      "label": "premium",
+      "query": "Assess the impact of the new pricing on small customers versus large customers.",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "reasoning_instruction(+4)",
+        "comparison(+4)"
+      ]
+    },
+    {
+      "id": "h16",
+      "split": "holdout",
+      "label": "premium",
+      "query": "How do the hiring plans of the sales, support and engineering teams differ, and which is most at risk?",
+      "legacy": "standard",
+      "new": "premium",
+      "signals": [
+        "comparison(+4)",
+        "multiple_questions(+2)",
+        "mechanism_question(+1)",
+        "longer_query(+1)"
+      ]
+    }
+  ]
+}

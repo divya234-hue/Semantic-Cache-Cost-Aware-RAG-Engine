@@ -1,0 +1,13 @@
+Quillmere Systems Incident Response Runbook
+
+Severity levels. SEV1 is a full outage of a customer-facing product or a confirmed data breach. SEV2 is a major feature that is degraded for many customers. SEV3 is a minor problem with a workaround. SEV4 is a cosmetic issue.
+
+Acknowledgement targets. The on-call engineer must acknowledge a SEV1 page within 5 minutes, a SEV2 page within 15 minutes, and a SEV3 ticket within 4 business hours. SEV4 issues go to the normal backlog.
+
+Running a SEV1. Every SEV1 has an incident commander, who coordinates and does not debug. The public status page must be updated within 15 minutes of declaring a SEV1, and then at least every 30 minutes until resolution. If a SEV1 is not mitigated within 60 minutes, the incident commander escalates to the engineering director.
+
+Data breaches. If customer personal data may have been exposed, the security team must be paged immediately. Affected customers must be notified within 72 hours of confirming the breach.
+
+Postmortems. A postmortem is required for every SEV1 and SEV2 incident. It must be published within 5 business days of resolution. Postmortems are blameless: they describe system and process causes, not individual fault. Each postmortem lists action items with owners and due dates.
+
+On-call. The on-call rotation is weekly. Handover happens every Monday at 10:00 UTC. Engineers receive one day off in lieu after an on-call week with more than two night-time pages.

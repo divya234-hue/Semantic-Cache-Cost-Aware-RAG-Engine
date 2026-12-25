@@ -1,0 +1,15 @@
+Quillmere Systems Access Security Standard
+
+Passwords. All passwords must be at least 14 characters long. Passphrases made of several unrelated words are encouraged. Quillmere does not force periodic password rotation; a password must be changed only when compromise is suspected or confirmed. Employees must store passwords in Vaultkeeper, the company-provided password manager.
+
+Multi-factor authentication. Multi-factor authentication (MFA) is required for every employee account on single sign-on. Administrators and anyone with production access must use a hardware security key as their second factor. SMS one-time codes have not been accepted as an MFA factor since January 2024 because they are vulnerable to SIM swapping.
+
+Lockout. An account is locked for 15 minutes after 8 consecutive failed sign-in attempts. Repeated lockouts are reported to the security team automatically.
+
+Production access. Production access is granted just in time through an access request. Each grant expires after 4 hours and must state a ticket number. Standing production access is not allowed for human users.
+
+Shared and service accounts. Shared human accounts are prohibited. Service accounts must have a named owner and are reviewed every quarter. Unused service accounts are disabled after 60 days of inactivity.
+
+Offboarding. When employment ends, all access must be revoked within 1 hour of the termination time. The manager confirms return of hardware within 5 working days.
+
+Exceptions. Exceptions to this standard require written approval from the Chief Information Security Officer and expire after 90 days.

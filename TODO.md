@@ -238,6 +238,7 @@ focused tests pass.
   was 1.0; mean total request latency/P95 was 10.745/12.248 ms. This offline
   run had no provider pricing or token usage, so cost and savings are unknown.
   See the JSON and Markdown report links in README.
+  
 - Validation:
   - `python -m pytest -q` — 63 passed, 2 upstream deprecation warnings.
   - `python -m ruff check backend tests` — passed.

@@ -3,13 +3,18 @@ import math
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from qdrant_client import QdrantClient, models
 
 from backend.app.models.domain import DocumentChunk, RetrievedChunk
 from backend.app.services.retrieval import bm25_rank
+from backend.app.services.semantic_guard import (
+    SemanticCacheLookup,
+    compare_queries,
+    normalize_query,
+)
 
 
 class _SynchronizedClient:
@@ -302,11 +307,90 @@ class QdrantVectorStore:
         permission_scope: str = "tenant-default",
         top_k: int = 5,
         allowed_document_ids: Sequence[str] | None = None,
+        query: str | None = None,
     ) -> tuple[dict[str, Any], float] | None:
+        """Best valid semantic entry. With `query`, the entry must also pass the query guard."""
+        if query is not None:
+            lookup = self.search_cache_guarded(
+                vector,
+                tenant_id,
+                corpus_version,
+                threshold,
+                query=query,
+                permission_scope=permission_scope,
+                top_k=top_k,
+                allowed_document_ids=allowed_document_ids,
+            )
+            if lookup.response is None or lookup.similarity is None:
+                return None
+            return lookup.response, lookup.similarity
+        for _payload, response, score in self._semantic_candidates(
+            vector,
+            tenant_id,
+            corpus_version,
+            threshold,
+            permission_scope=permission_scope,
+            top_k=top_k,
+            allowed_document_ids=allowed_document_ids,
+        ):
+            return response, score
+        return None
+
+    def search_cache_guarded(
+        self,
+        vector: Sequence[float],
+        tenant_id: str,
+        corpus_version: str,
+        threshold: float,
+        *,
+        query: str,
+        permission_scope: str = "tenant-default",
+        top_k: int = 5,
+        allowed_document_ids: Sequence[str] | None = None,
+    ) -> SemanticCacheLookup:
+        """Walk the candidates above the threshold; use the first whose question is compatible.
+
+        Entries written without their question cannot be checked, so they are a miss.
+        """
+        lookup = SemanticCacheLookup()
+        for payload, response, score in self._semantic_candidates(
+            vector,
+            tenant_id,
+            corpus_version,
+            threshold,
+            permission_scope=permission_scope,
+            top_k=top_k,
+            allowed_document_ids=allowed_document_ids,
+        ):
+            cached_query = payload.get("normalized_query")
+            if not isinstance(cached_query, str) or not cached_query:
+                lookup.missing_query_entries += 1
+                continue
+            decision = compare_queries(cached_query, query)
+            if not decision.compatible:
+                lookup.guard_rejections += 1
+                lookup.rejection_reasons.extend(decision.reasons)
+                continue
+            lookup.response = response
+            lookup.similarity = score
+            return lookup
+        return lookup
+
+    def _semantic_candidates(
+        self,
+        vector: Sequence[float],
+        tenant_id: str,
+        corpus_version: str,
+        threshold: float,
+        *,
+        permission_scope: str,
+        top_k: int,
+        allowed_document_ids: Sequence[str] | None,
+    ) -> Iterator[tuple[dict[str, Any], dict[str, Any], float]]:
         if allowed_document_ids == [] or not self.client.collection_exists(
             self.cache_collection_name
         ):
-            return None
+            return
         result = self.client.query_points(
             collection_name=self.cache_collection_name,
             query=list(vector),
@@ -358,8 +442,7 @@ class QdrantVectorStore:
                 allowed_document_ids=allowed_document_ids,
             )
             if response is not None:
-                return response, float(point.score)
-        return None
+                yield point.payload, response, float(point.score)
 
     def search_exact_cache(
         self,
@@ -407,6 +490,7 @@ class QdrantVectorStore:
         *,
         permission_scope: str = "tenant-default",
         top_k: int = 5,
+        query: str | None = None,
     ) -> None:
         current_time = time.time()
         source_document_ids = self._source_document_ids(response)
@@ -430,6 +514,11 @@ class QdrantVectorStore:
         vector_fingerprint = hashlib.sha256(
             ",".join(format(value, ".9g") for value in vector).encode("ascii")
         ).hexdigest()
+        if query:
+            # Two questions with the same vector are still separate entries for the guard.
+            vector_fingerprint += ":" + hashlib.sha256(
+                normalize_query(query).encode("utf-8")
+            ).hexdigest()
         self.client.upsert(
             collection_name=self.cache_collection_name,
             points=[
@@ -454,6 +543,8 @@ class QdrantVectorStore:
                         "created_at": current_time,
                         "expires_at": current_time + ttl_seconds,
                         "response": response,
+                        # Needed by the query guard; entries without it are never served.
+                        **({"normalized_query": normalize_query(query)} if query else {}),
                     },
                 )
             ],

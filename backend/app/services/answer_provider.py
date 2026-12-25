@@ -413,6 +413,10 @@ class RoutedAnswerProvider:
             "Answer using only the supplied evidence. Return one JSON object with keys "
             '"answer" (string), "source_chunk_ids" (array of supplied chunk_id values), '
             'and "confidence" (number from 0 to 1). Do not include unsupported claims.\n'
+            "If the evidence does not state the answer to this exact question, do not guess: "
+            'return "answer": "", "source_chunk_ids": [] and "confidence": 0. Evidence about '
+            "a different year, version, product, plan, place, team or person does not answer "
+            "the question.\n"
             f"Question: {query}\nEvidence: {json.dumps(evidence, ensure_ascii=True)}"
         )
 

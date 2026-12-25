@@ -1,20 +1,23 @@
+"""RAG orchestration: ingestion, cached question answering and tenant-level consistency.
+
+The pieces live in their own modules:
+  rag_cache.py           exact + semantic cache lookups and writes
+  retrieval_pipeline.py  the one retrieval path used by ask() and retrieve_for_evaluation()
+  rag_responses.py       the response dictionaries (API field names)
+This module owns the tenant locks, the cache-generation counter and the re-validation that lets
+answers be generated without holding a lock.
+"""
+
 import hashlib
-import inspect
 import logging
-import math
 import threading
 import time
 import uuid
 import weakref
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Protocol
-
-from qdrant_client.http.exceptions import (
-    ApiException,
-    ResponseHandlingException,
-    UnexpectedResponse,
-)
 
 from backend.app.models.domain import (
     AnswerResult,
@@ -22,30 +25,65 @@ from backend.app.models.domain import (
     LoadedDocument,
     RetrievedChunk,
 )
+from backend.app.services.answerability import missing_terms
 from backend.app.services.chunking import TextChunker
 from backend.app.services.document_loader import DocumentLoader, NoDocumentsFoundError
-from backend.app.services.retrieval import (
-    Reranker,
-    adaptive_retrieval_depth,
-    compress_retrieved_chunks,
-    generate_search_queries,
-    reciprocal_rank_fusion_many,
-    rewrite_query,
+from backend.app.services.optional_kwargs import accepts_keyword, supported_kwargs
+from backend.app.services.rag_cache import AnswerCache, log_cache_decision
+from backend.app.services.rag_responses import (
+    INSUFFICIENT_EVIDENCE_ANSWER,
+    cached_result,
+    corpus_changed_result,
+    evaluation_trace,
+    generated_result,
+    no_answer_result,
 )
+from backend.app.services.retrieval import Reranker
+from backend.app.services.retrieval_pipeline import (
+    CandidateSet,
+    RetrievalPipeline,
+    RetrievalPlan,
+    retrieval_confidence,
+)
+
+__all__ = [
+    "INSUFFICIENT_EVIDENCE_ANSWER",
+    "ConcurrentUpdateError",
+    "PermissionRefresher",
+    "RagService",
+]
 
 logger = logging.getLogger(__name__)
-_CACHE_ERRORS = (
-    ApiException,
-    OSError,
-    ResponseHandlingException,
-    RuntimeError,
-    UnexpectedResponse,
-    ValueError,
-)
 
-INSUFFICIENT_EVIDENCE_ANSWER = (
-    "I don't have enough evidence in the indexed documents to answer this question."
-)
+# One retry when the corpus or permissions change while an answer is being generated.
+_MAX_ASK_ATTEMPTS = 2
+
+# Returns the caller's current (allowed_document_ids, permission_scope).
+PermissionRefresher = Callable[[], tuple[Sequence[str] | None, str]]
+
+
+class ConcurrentUpdateError(RuntimeError):
+    """The documents or permissions kept changing while an answer was generated; retry later."""
+
+
+@dataclass
+class _PreparedAsk:
+    """State captured under the tenant lock and carried into generation."""
+
+    query: str
+    top_k: int
+    allowed_document_ids: Sequence[str] | None
+    permission_scope: str
+    bypass_cache: bool
+    cache_status: str
+    cache_reason: str
+    current_version: str | None
+    cache_generation: int
+    query_vector: Sequence[float]
+    plan: RetrievalPlan
+    candidates: CandidateSet
+    compression_input_count: int = 0
+    missing_terms: tuple[str, ...] = ()
 
 
 class Embedder(Protocol):
@@ -121,6 +159,7 @@ class RagService:
         contextual_compression_enabled: bool = True,
         multi_query_max_queries: int = 3,
         default_tenant_id: str = "tenant-default",
+        answerability_check_enabled: bool = False,
     ) -> None:
         self.loader = loader
         self.chunker = chunker
@@ -143,19 +182,49 @@ class RagService:
         self.contextual_compression_enabled = contextual_compression_enabled
         self.multi_query_max_queries = multi_query_max_queries
         self.default_tenant_id = default_tenant_id
+        # Refuse before any model call when the question names a year or identifier that
+        # no retrieved chunk mentions (see answerability.py).
+        self.answerability_check_enabled = answerability_check_enabled
         self._tenant_locks: weakref.WeakValueDictionary[str, threading.RLock] = (
             weakref.WeakValueDictionary()
         )
         self._tenant_locks_guard = threading.Lock()
         self._invalidated_tenants: set[str] = set()
+        # Bumped whenever cached answers stop being valid, including permission changes and
+        # manual invalidation that leave the corpus version unchanged.
+        self._cache_generations: dict[str, int] = {}
         self._indexed_document_counts: dict[str, tuple[str, int]] = {}
 
-    @staticmethod
-    def _accepts_keyword(function, keyword: str) -> bool:
-        parameters = inspect.signature(function).parameters.values()
-        return any(
-            parameter.name == keyword or parameter.kind is inspect.Parameter.VAR_KEYWORD
-            for parameter in parameters
+    # Built per call from the current attributes, which callers may change after construction.
+    def _pipeline(self) -> RetrievalPipeline:
+        return RetrievalPipeline(
+            embedder=self.embedder,
+            vector_store=self.vector_store,
+            reranker=self.reranker,
+            min_retrieval_score=self.min_retrieval_score,
+            candidate_multiplier=self.retrieval_candidate_multiplier,
+            rrf_rank_constant=self.rrf_rank_constant,
+            query_rewriting_enabled=self.query_rewriting_enabled,
+            multi_query_retrieval_enabled=self.multi_query_retrieval_enabled,
+            adaptive_top_k_enabled=self.adaptive_top_k_enabled,
+            contextual_compression_enabled=self.contextual_compression_enabled,
+            multi_query_max_queries=self.multi_query_max_queries,
+        )
+
+    def _cache(self) -> AnswerCache:
+        return AnswerCache(
+            self.vector_store,
+            enabled=self.semantic_cache_enabled,
+            threshold=self.cache_threshold,
+            ttl_seconds=self.cache_ttl_seconds,
+        )
+
+    def _use_intelligence(self, override: bool | None) -> bool:
+        return self.retrieval_intelligence_enabled if override is None else override
+
+    def _current_version(self, tenant_id: str) -> str | None:
+        return getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
+            tenant_id
         )
 
     @contextmanager
@@ -167,6 +236,13 @@ class RagService:
                 self._tenant_locks[tenant_id] = lock
         with lock:
             yield
+
+    def _bump_cache_generation(self, tenant_id: str) -> None:
+        """Call with the tenant lock held."""
+        self._cache_generations[tenant_id] = self._cache_generations.get(tenant_id, 0) + 1
+
+    def cache_generation(self, tenant_id: str) -> int:
+        return self._cache_generations.get(tenant_id, 0)
 
     def tenant_documents_dir(self, tenant_id: str):
         if not self.tenant_isolation_enabled and tenant_id == self.default_tenant_id:
@@ -209,6 +285,7 @@ class RagService:
             if progress_callback is not None:
                 progress_callback(85)
             self.vector_store.upsert_corpus(chunks, vectors, corpus_version, tenant_id=tenant_id)
+            self._bump_cache_generation(tenant_id)
             self._invalidated_tenants.discard(tenant_id)
             self._indexed_document_counts[tenant_id] = (corpus_version, len(documents))
             if progress_callback is not None:
@@ -229,11 +306,20 @@ class RagService:
         include_evaluation_trace: bool = False,
         conversation_context: Sequence[dict[str, str]] | None = None,
         retrieval_intelligence_override: bool | None = None,
+        refresh_permissions: PermissionRefresher | None = None,
     ) -> dict[str, object]:
+        """Answer a question without holding the tenant lock while the model generates.
+
+        Cache lookup and retrieval run under the tenant lock. Reranking and generation run
+        outside it, so one tenant's questions do not queue behind each other's model calls.
+        The lock is then taken again to check that neither the corpus nor the cache generation
+        changed before the answer is returned or cached. `refresh_permissions` re-reads the
+        caller's document permissions when they may have changed in the meantime.
+        """
         request_id = request_id or uuid.uuid4().hex
-        with self.tenant_corpus_lock(tenant_id):
+        for attempt in range(_MAX_ASK_ATTEMPTS):
             stage_timings: dict[str, float] = {}
-            result = self._ask_locked(
+            result = self._ask_once(
                 query,
                 top_k,
                 tenant_id,
@@ -246,19 +332,30 @@ class RagService:
                 include_evaluation_trace,
                 conversation_context or (),
                 retrieval_intelligence_override,
+                refresh_permissions,
             )
-            if include_evaluation_trace:
-                stage_timings["total_ms"] = (
-                    time.perf_counter() - stage_timings.pop("_started")
-                ) * 1000
-                trace = result.get("_evaluation_trace")
-                if not isinstance(trace, dict):
-                    trace = {"retrieved_chunks": []}
-                trace["stage_timings_ms"] = dict(stage_timings)
-                result["_evaluation_trace"] = trace
-            return result
+            if result is not None:
+                if include_evaluation_trace:
+                    stage_timings["total_ms"] = (
+                        time.perf_counter() - stage_timings.pop("_started")
+                    ) * 1000
+                    trace = result.get("_evaluation_trace")
+                    if not isinstance(trace, dict):
+                        trace = {"retrieved_chunks": []}
+                    trace["stage_timings_ms"] = dict(stage_timings)
+                    result["_evaluation_trace"] = trace
+                return result
+            logger.info(
+                "Corpus or permissions changed during generation (attempt %d); retrying.",
+                attempt + 1,
+            )
+            if refresh_permissions is not None:
+                allowed_document_ids, permission_scope = refresh_permissions()
+        raise ConcurrentUpdateError(
+            "The documents or permissions changed while the answer was being generated."
+        )
 
-    def _ask_locked(
+    def _ask_once(
         self,
         query: str,
         top_k: int,
@@ -272,313 +369,189 @@ class RagService:
         include_evaluation_trace: bool,
         conversation_context: Sequence[dict[str, str]],
         retrieval_intelligence_override: bool | None,
-    ) -> dict[str, object]:
+        refresh_permissions: PermissionRefresher | None,
+    ) -> dict[str, object] | None:
+        """One attempt. Returns None when the answer must be regenerated."""
+        with self.tenant_corpus_lock(tenant_id):
+            prepared = self._prepare_locked(
+                query,
+                top_k,
+                tenant_id,
+                allowed_document_ids,
+                permission_scope,
+                bypass_cache,
+                request_id,
+                stage_timings,
+                conversation_context,
+                retrieval_intelligence_override,
+            )
+        if isinstance(prepared, dict):
+            return prepared
+        eligible, answer_result = self._rank_and_generate(
+            prepared, task_type, tenant_id, request_id, stage_timings
+        )
+        with self.tenant_corpus_lock(tenant_id):
+            decision = self._revalidate_locked(
+                prepared,
+                tenant_id,
+                eligible,
+                answer_result,
+                refresh_permissions,
+            )
+            if decision == "retry":
+                return None
+            if decision == "skip_cache":
+                prepared.bypass_cache = True
+                prepared.cache_reason = "invalidated_during_generation"
+                log_cache_decision(prepared.cache_status, prepared.cache_reason, tenant_id)
+            return self._build_result_locked(
+                prepared,
+                eligible,
+                answer_result,
+                tenant_id,
+                request_id,
+                stage_timings,
+                include_evaluation_trace,
+            )
+
+    def _prepare_locked(
+        self,
+        query: str,
+        top_k: int,
+        tenant_id: str,
+        allowed_document_ids: Sequence[str] | None,
+        permission_scope: str,
+        bypass_cache: bool,
+        request_id: str,
+        stage_timings: dict[str, float],
+        conversation_context: Sequence[dict[str, str]],
+        retrieval_intelligence_override: bool | None,
+    ) -> "dict[str, object] | _PreparedAsk":
+        """Cache lookup and retrieval. Returns a final result or the state for generation."""
         stage_timings["_started"] = time.perf_counter()
         cache_lookup_started = time.perf_counter()
-        corpus_invalidated = tenant_id in self._invalidated_tenants
-        if corpus_invalidated:
-            result = {
-                "status": "insufficient_evidence",
-                "answer": INSUFFICIENT_EVIDENCE_ANSWER,
-                "citations": [],
-                "provider": self.answer_provider.name,
-                "cache_hit": False,
-                "cache_status": "invalidated",
-                "cache_reason": "corpus_changed",
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-                **self._not_required_routing_metadata(request_id, "corpus_changed"),
-                "route": "cheap",
-                "escalated": False,
-                "cost_usd": 0.0,
-                "input_tokens": 0,
-                "output_tokens": 0,
-            }
+
+        def lookup_finished() -> None:
             stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
-            self._log_cache_decision("invalidated", "corpus_changed", tenant_id)
+
+        if tenant_id in self._invalidated_tenants:
+            result = corpus_changed_result(self.answer_provider.name, request_id)
+            lookup_finished()
+            log_cache_decision("invalidated", "corpus_changed", tenant_id)
             return result
-        current_version = getattr(
-            self.vector_store, "current_corpus_version", lambda _tenant: None
-        )(tenant_id)
-        semantic_lookup = getattr(self.vector_store, "search_cache", None)
-        exact_lookup = getattr(self.vector_store, "search_exact_cache", None)
-        cache_write = getattr(self.vector_store, "upsert_cache", None)
-        exact_write = getattr(self.vector_store, "upsert_exact_cache", None)
-        use_intelligence = (
-            self.retrieval_intelligence_enabled
-            if retrieval_intelligence_override is None
-            else retrieval_intelligence_override
-        )
-        rewritten_query = (
-            rewrite_query(query, conversation_context)
-            if use_intelligence and self.query_rewriting_enabled
-            else query
+        current_version = self._current_version(tenant_id)
+        cache = self._cache()
+        pipeline = self._pipeline()
+        plan = pipeline.plan(
+            query, top_k, conversation_context, self._use_intelligence(retrieval_intelligence_override)
         )
         cache_reason = "cache_disabled" if not self.semantic_cache_enabled else "not_found"
         if bypass_cache:
             cache_reason = "request_bypass"
-        elif rewritten_query != query:
+        elif plan.rewritten_query != query:
             # The answer depends on this conversation, so its wording alone is not a safe cache key.
             bypass_cache = True
             cache_reason = "conversation_context"
         cache_status = "bypassed" if bypass_cache else "miss"
-        if not bypass_cache and self.semantic_cache_enabled and current_version:
-            cache_allowed = not (
-                any(
-                    function is not None and not self._accepts_keyword(function, "permission_scope")
-                    for function in (exact_lookup, semantic_lookup)
-                )
-                or (
-                    allowed_document_ids is not None
-                    and any(
-                        function is not None
-                        and not self._accepts_keyword(function, "allowed_document_ids")
-                        for function in (exact_lookup, semantic_lookup)
-                    )
-                )
-            )
-            if not cache_allowed:
-                cache_reason = "permission_validation_unavailable"
-            if exact_lookup is not None and cache_allowed:
-                try:
-                    exact_kwargs = {
-                        key: value
-                        for key, value in {
-                            "permission_scope": permission_scope,
-                            "top_k": top_k,
-                            "allowed_document_ids": allowed_document_ids,
-                        }.items()
-                        if self._accepts_keyword(exact_lookup, key)
-                    }
-                    exact_cached = exact_lookup(
-                        query,
-                        tenant_id,
-                        current_version,
-                        **exact_kwargs,
-                    )
-                except _CACHE_ERRORS as exc:
-                    cache_reason = "lookup_unavailable"
-                    logger.warning(
-                        "Exact cache lookup unavailable (%s); continuing without cache.",
-                        type(exc).__name__,
-                    )
-                else:
-                    if exact_cached is not None:
-                        response, _score = exact_cached
-                        result = self._cached_result(response, "exact_hit", tenant_id, None)
-                        result["request_id"] = request_id
-                        stage_timings["cache_lookup_ms"] = (
-                            time.perf_counter() - cache_lookup_started
-                        ) * 1000
-                        return result
+        lookups_enabled = not bypass_cache and self.semantic_cache_enabled and current_version
+        cache_allowed = bool(lookups_enabled) and cache.permissions_enforceable(
+            allowed_document_ids
+        )
+        if lookups_enabled and not cache_allowed:
+            cache_reason = "permission_validation_unavailable"
+        lookup_scope = {
+            "permission_scope": permission_scope,
+            "top_k": top_k,
+            "allowed_document_ids": allowed_document_ids,
+        }
+        if cache_allowed:
+            response, reason = cache.lookup_exact(query, tenant_id, current_version, **lookup_scope)
+            cache_reason = reason or cache_reason
+            if response is not None:
+                result = cached_result(response, "exact_hit", tenant_id, None)
+                result["request_id"] = request_id
+                lookup_finished()
+                return result
 
         embedding_started = time.perf_counter()
         query_vector = self.embedder.embed_query(query)
         stage_timings["query_embedding_ms"] = (time.perf_counter() - embedding_started) * 1000
-        if (
-            not bypass_cache
-            and self.semantic_cache_enabled
-            and current_version
-            and semantic_lookup is not None
-            and cache_allowed
-        ):
-            try:
-                semantic_kwargs = {
-                    key: value
-                    for key, value in {
-                        "permission_scope": permission_scope,
-                        "top_k": top_k,
-                        "allowed_document_ids": allowed_document_ids,
-                    }.items()
-                    if self._accepts_keyword(semantic_lookup, key)
-                }
-                cached = semantic_lookup(
-                    query_vector,
-                    tenant_id,
-                    current_version,
-                    self.cache_threshold,
-                    **semantic_kwargs,
-                )
-            except _CACHE_ERRORS as exc:
-                cache_reason = "lookup_unavailable"
-                logger.warning("Semantic cache lookup unavailable (%s).", type(exc).__name__)
-            else:
-                if cached is not None:
-                    response, similarity = cached
-                    result = self._cached_result(response, "semantic_hit", tenant_id, similarity)
-                    result["request_id"] = request_id
-                    stage_timings["cache_lookup_ms"] = (
-                        time.perf_counter() - cache_lookup_started
-                    ) * 1000
-                    return result
+        if cache_allowed and cache.has_semantic_lookup:
+            cached, reason = cache.lookup_semantic(
+                query_vector, query, tenant_id, current_version, **lookup_scope
+            )
+            cache_reason = reason or cache_reason
+            if cached is not None:
+                response, similarity = cached
+                result = cached_result(response, "semantic_hit", tenant_id, similarity)
+                result["request_id"] = request_id
+                lookup_finished()
+                return result
         elif not bypass_cache and not self.semantic_cache_enabled:
             cache_reason = "cache_disabled"
+        lookup_finished()
+        log_cache_decision(cache_status, cache_reason, tenant_id)
 
-        stage_timings["cache_lookup_ms"] = (time.perf_counter() - cache_lookup_started) * 1000
-        self._log_cache_decision(cache_status, cache_reason, tenant_id)
+        candidates = pipeline.candidates(
+            plan,
+            query,
+            query_vector,
+            top_k,
+            tenant_id,
+            current_version,
+            allowed_document_ids,
+            stage_timings,
+        )
+        return _PreparedAsk(
+            query=query,
+            top_k=top_k,
+            allowed_document_ids=allowed_document_ids,
+            permission_scope=permission_scope,
+            bypass_cache=bypass_cache,
+            cache_status=cache_status,
+            cache_reason=cache_reason,
+            current_version=current_version,
+            cache_generation=self._cache_generations.get(tenant_id, 0),
+            query_vector=query_vector,
+            plan=plan,
+            candidates=candidates,
+        )
 
-        search_queries = (
-            generate_search_queries(
-                rewritten_query,
-                max_queries=self.multi_query_max_queries,
+    def _rank_and_generate(
+        self,
+        prepared: "_PreparedAsk",
+        task_type: str,
+        tenant_id: str,
+        request_id: str,
+        stage_timings: dict[str, float],
+    ) -> tuple[list[RetrievedChunk], AnswerResult | None]:
+        """Rerank, compress and generate. Runs without the tenant lock."""
+        eligible, prepared.compression_input_count = self._pipeline().finalize(
+            prepared.query, prepared.plan, prepared.candidates, stage_timings
+        )
+        if eligible and self.answerability_check_enabled:
+            # Check the uncompressed chunks: compression may drop the sentence with the year.
+            original_text = {
+                item.chunk.chunk_id: item.chunk.text for item in prepared.candidates.retrieved
+            }
+            prepared.missing_terms = missing_terms(
+                prepared.query,
+                (original_text.get(item.chunk.chunk_id, item.chunk.text) for item in eligible),
             )
-            if use_intelligence and self.multi_query_retrieval_enabled
-            else [rewritten_query]
-        )
-        effective_top_k = (
-            adaptive_retrieval_depth(rewritten_query, top_k)
-            if use_intelligence and self.adaptive_top_k_enabled
-            else top_k
-        )
-        candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
-        search_kwargs = {
-            "tenant_id": tenant_id,
-            "corpus_version": current_version,
-        }
-        dense_supports_document_scope = self._accepts_keyword(
-            self.vector_store.search, "allowed_document_ids"
-        )
-        if allowed_document_ids is not None and not dense_supports_document_scope:
-            raise RuntimeError(
-                "The configured vector store cannot enforce document-level retrieval permissions."
-            )
-        if dense_supports_document_scope:
-            search_kwargs["allowed_document_ids"] = allowed_document_ids
-        dense_result_lists: list[list[RetrievedChunk]] = []
-        query_vectors: list[Sequence[float]] = []
-        dense_started = time.perf_counter()
-        for search_query in search_queries:
-            search_vector = (
-                query_vector if search_query == query else self.embedder.embed_query(search_query)
-            )
-            query_vectors.append(search_vector)
-            dense_result_lists.append(
-                self.vector_store.search(
-                    search_vector,
-                    candidate_limit,
-                    **search_kwargs,
-                )
-            )
-        stage_timings["dense_retrieval_ms"] = (time.perf_counter() - dense_started) * 1000
-        keyword_search = getattr(self.vector_store, "search_keyword", None)
-        if (
-            keyword_search is not None
-            and allowed_document_ids is not None
-            and not self._accepts_keyword(keyword_search, "allowed_document_ids")
-        ):
-            raise RuntimeError(
-                "The configured keyword retriever cannot enforce document-level permissions."
-            )
-        keyword_kwargs = {
-            "tenant_id": tenant_id,
-            "corpus_version": current_version,
-        }
-        if keyword_search is not None and self._accepts_keyword(
-            keyword_search, "allowed_document_ids"
-        ):
-            keyword_kwargs["allowed_document_ids"] = allowed_document_ids
-        keyword_started = time.perf_counter()
-        keyword_result_lists = (
-            [
-                keyword_search(search_query, candidate_limit, **keyword_kwargs)
-                for search_query in search_queries
-            ]
-            if keyword_search is not None
-            else []
-        )
-        if keyword_search is not None:
-            stage_timings["bm25_retrieval_ms"] = (time.perf_counter() - keyword_started) * 1000
-        fusion_started = time.perf_counter()
-        retrieved = reciprocal_rank_fusion_many(
-            [*dense_result_lists, *keyword_result_lists],
-            limit=candidate_limit,
-            rank_constant=self.rrf_rank_constant,
-        )
-        stage_timings["fusion_ms"] = (time.perf_counter() - fusion_started) * 1000
-        retrieved = self._permission_filter(retrieved, allowed_document_ids)
-        eligible = self._eligible_chunks(retrieved)
-        best_dense_score = max((item.dense_score or 0.0 for item in retrieved), default=0.0)
-        has_keyword_match = any((item.keyword_score or 0.0) > 0 for item in retrieved)
-        weak_evidence = (
-            best_dense_score < max(self.min_retrieval_score, 0.35) and not has_keyword_match
-        )
-        adaptive_expanded = bool(
-            use_intelligence
-            and self.adaptive_top_k_enabled
-            and weak_evidence
-            and effective_top_k < top_k
-        )
-        if adaptive_expanded:
-            effective_top_k = top_k
-            candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
-            dense_started = time.perf_counter()
-            dense_result_lists = [
-                self.vector_store.search(
-                    search_vector,
-                    candidate_limit,
-                    **search_kwargs,
-                )
-                for search_vector in query_vectors
-            ]
-            stage_timings["dense_retrieval_ms"] += (time.perf_counter() - dense_started) * 1000
-            if keyword_search is not None:
-                keyword_started = time.perf_counter()
-                keyword_result_lists = [
-                    keyword_search(search_query, candidate_limit, **keyword_kwargs)
-                    for search_query in search_queries
-                ]
-                stage_timings["bm25_retrieval_ms"] += (time.perf_counter() - keyword_started) * 1000
-            fusion_started = time.perf_counter()
-            retrieved = reciprocal_rank_fusion_many(
-                [*dense_result_lists, *keyword_result_lists],
-                limit=candidate_limit,
-                rank_constant=self.rrf_rank_constant,
-            )
-            stage_timings["fusion_ms"] += (time.perf_counter() - fusion_started) * 1000
-            retrieved = self._permission_filter(retrieved, allowed_document_ids)
-        if self.reranker is not None:
-            rerank_started = time.perf_counter()
-            retrieved = self.reranker.rerank(query, retrieved)
-            stage_timings["reranking_ms"] = (time.perf_counter() - rerank_started) * 1000
-        eligible = self._eligible_chunks(retrieved)[:effective_top_k]
-        compression_input_count = len(eligible)
-        if use_intelligence and self.contextual_compression_enabled:
-            compression_started = time.perf_counter()
-            eligible = compress_retrieved_chunks(rewritten_query, eligible)
-            stage_timings["contextual_compression_ms"] = (
-                time.perf_counter() - compression_started
-            ) * 1000
-        stage_timings["retrieval_pipeline_ms"] = (
-            stage_timings.get("dense_retrieval_ms", 0.0)
-            + stage_timings.get("bm25_retrieval_ms", 0.0)
-            + stage_timings.get("fusion_ms", 0.0)
-            + stage_timings.get("reranking_ms", 0.0)
-            + stage_timings.get("contextual_compression_ms", 0.0)
-        )
-        retrieval_metadata = {
-            "retrieval_query_count": len(search_queries),
-            "retrieval_query_token_count": self._query_token_count(query)
-            + sum(self._query_token_count(item) for item in search_queries if item != query),
-            "selected_top_k": effective_top_k,
-            "candidate_depth": candidate_limit,
-            "retrieval_intelligence_enabled": use_intelligence,
-            "adaptive_expanded_for_weak_evidence": adaptive_expanded,
-            "compression_input_chunks": compression_input_count,
-            "compression_output_chunks": len(eligible),
-        }
+            if prepared.missing_terms:
+                return eligible, None
         generation = self.answer_provider.generate
-        generation_kwargs = {
-            key: value
-            for key, value in {
-                "retrieval_confidence": self._retrieval_confidence(eligible),
-                "task_type": task_type,
-                "tenant_id": tenant_id,
-                "request_id": request_id,
-            }.items()
-            if self._accepts_keyword(generation, key)
-        }
+        generation_kwargs = supported_kwargs(
+            generation,
+            retrieval_confidence=retrieval_confidence(eligible),
+            task_type=task_type,
+            tenant_id=tenant_id,
+            request_id=request_id,
+        )
         generation_started = time.perf_counter()
-        answer_result = generation(query, eligible, **generation_kwargs) if eligible else None
+        answer_result = (
+            generation(prepared.query, eligible, **generation_kwargs) if eligible else None
+        )
         generation_elapsed_ms = (time.perf_counter() - generation_started) * 1000
         if eligible:
             stage_timings["answer_generation_ms"] = (
@@ -588,258 +561,117 @@ class RagService:
             )
             if answer_result is not None and answer_result.routing_latency_ms is not None:
                 stage_timings["model_routing_ms"] = answer_result.routing_latency_ms
-        if answer_result is None:
-            result = {
-                "status": "insufficient_evidence",
-                "answer": INSUFFICIENT_EVIDENCE_ANSWER,
-                "citations": [],
-                "provider": self.answer_provider.name,
-                "cache_hit": False,
-                "cache_status": cache_status,
-                "cache_reason": cache_reason,
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-                **self._not_required_routing_metadata(request_id, "no_answer_generated"),
-                "route": "cheap",
-                "escalated": False,
-                "cost_usd": None,
-                "input_tokens": None,
-                "output_tokens": None,
-            }
-            return self._cache_result(
-                result,
-                query_vector,
-                tenant_id,
-                current_version,
-                cache_write,
-                exact_write,
-                query,
-                top_k,
-                permission_scope,
-                cache_status,
-                cache_reason,
-                bypass_cache,
-            )
+        return eligible, answer_result
 
-        citations = [
-            {
-                "document_id": item.chunk.document_id,
-                "chunk_id": item.chunk.chunk_id,
-                "source_path": item.chunk.source_path,
-                "retrieval_score": item.score,
-            }
-            for item in eligible
-            if item.chunk.chunk_id in answer_result.source_chunk_ids
-        ]
-        if not citations:
-            result = {
-                "status": "insufficient_evidence",
-                "answer": INSUFFICIENT_EVIDENCE_ANSWER,
-                "citations": [],
-                "provider": answer_result.provider_name or self.answer_provider.name,
-                "model": answer_result.model_name,
-                "cache_hit": False,
-                "cache_status": cache_status,
-                "cache_reason": cache_reason,
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-                **self._generation_metadata(answer_result, request_id),
-                "route": answer_result.route,
-                "escalated": answer_result.escalated,
-                "cost_usd": answer_result.cost_usd,
-                "input_tokens": answer_result.input_tokens,
-                "output_tokens": answer_result.output_tokens,
-            }
-        elif answer_result.confidence < self.confidence_threshold:
-            result = {
-                "status": "insufficient_evidence",
-                "answer": INSUFFICIENT_EVIDENCE_ANSWER,
-                "citations": [],
-                "provider": answer_result.provider_name or self.answer_provider.name,
-                "model": answer_result.model_name,
-                **self._generation_metadata(answer_result, request_id),
-                "cache_hit": False,
-                "cache_status": cache_status,
-                "cache_reason": cache_reason,
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-                "route": answer_result.route,
-                "escalated": answer_result.escalated,
-                "cost_usd": answer_result.cost_usd,
-                "input_tokens": answer_result.input_tokens,
-                "output_tokens": answer_result.output_tokens,
-            }
-        else:
-            result = {
-                "status": "supported",
-                "answer": answer_result.answer,
-                "citations": citations,
-                "provider": answer_result.provider_name or self.answer_provider.name,
-                "model": answer_result.model_name,
-                **self._generation_metadata(answer_result, request_id),
-                "cache_hit": False,
-                "cache_status": cache_status,
-                "cache_reason": cache_reason,
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-                "route": answer_result.route,
-                "escalated": answer_result.escalated,
-                "cost_usd": answer_result.cost_usd,
-                "input_tokens": answer_result.input_tokens,
-                "output_tokens": answer_result.output_tokens,
-            }
-        if include_evaluation_trace:
-            result["_evaluation_trace"] = {
-                **retrieval_metadata,
-                "retrieved_chunks": [
-                    {
-                        "document_id": item.chunk.document_id,
-                        "chunk_id": item.chunk.chunk_id,
-                        "text": item.chunk.text,
-                        "score": item.score,
-                    }
-                    for item in eligible
-                ],
-                "stage_timings_ms": dict(stage_timings),
-            }
-        return self._cache_result(
-            result,
-            query_vector,
-            tenant_id,
-            current_version,
-            cache_write,
-            exact_write,
-            query,
-            top_k,
-            permission_scope,
-            cache_status,
-            cache_reason,
-            bypass_cache,
-        )
-
-    @staticmethod
-    def _permission_filter(
-        retrieved: Sequence[RetrievedChunk],
-        allowed_document_ids: Sequence[str] | None,
-    ) -> list[RetrievedChunk]:
-        if allowed_document_ids is None:
-            return list(retrieved)
-        allowed = set(allowed_document_ids)
-        return [item for item in retrieved if item.chunk.document_id in allowed]
-
-    def _eligible_chunks(self, retrieved: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
-        return [
-            chunk
-            for chunk in retrieved
-            if (
-                (chunk.dense_score is not None and chunk.dense_score >= self.min_retrieval_score)
-                or (chunk.keyword_score is not None and chunk.keyword_score > 0)
-                or (
-                    chunk.dense_score is None
-                    and chunk.keyword_score is None
-                    and chunk.score >= self.min_retrieval_score
-                )
-            )
-        ]
-
-    @staticmethod
-    def _cached_result(
-        response: dict[str, object],
-        cache_status: str,
+    def _revalidate_locked(
+        self,
+        prepared: "_PreparedAsk",
         tenant_id: str,
-        similarity: float | None,
-    ) -> dict[str, object]:
-        estimated_savings = response.get("estimated_cost_usd", response.get("cost_usd", 0.0))
-        if (
-            not isinstance(estimated_savings, (int, float))
-            or not math.isfinite(estimated_savings)
-            or estimated_savings < 0
-        ):
-            estimated_savings = 0.0
-        RagService._log_cache_decision(cache_status, "validated_entry", tenant_id)
-        return {
-            **response,
-            "cache_hit": True,
-            "cache_status": cache_status,
-            "cache_reason": "validated_entry",
-            "cache_similarity": similarity,
-            "estimated_savings_usd": float(estimated_savings),
-            "cost_usd": 0.0,
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "total_tokens": 0,
-            "token_usage_status": "not_required",
-            "selected_provider": None,
-            "selected_model": None,
-            "selected_tier": "not_required",
-            "routing_reason": "cache_hit",
-            "fallback_applied": False,
-            "original_tier": None,
-            "final_tier": None,
-            "generation_latency_ms": None,
-            "estimated_cost_usd": None,
-            "cost_status": "not_required",
-            "cost_estimation_source": None,
-            "routing_status": "not_required",
-        }
+        eligible: Sequence[RetrievedChunk],
+        answer_result: AnswerResult | None,
+        refresh_permissions: PermissionRefresher | None,
+    ) -> str:
+        """Decide whether a generated answer may still be returned and cached.
 
-    @staticmethod
-    def _not_required_routing_metadata(request_id: str, reason: str) -> dict[str, object]:
-        return {
-            "request_id": request_id,
-            "selected_provider": None,
-            "selected_model": None,
-            "selected_tier": "not_required",
-            "routing_reason": reason,
-            "fallback_applied": False,
-            "original_tier": None,
-            "final_tier": None,
-            "total_tokens": None,
-            "token_usage_status": "not_required",
-            "generation_latency_ms": None,
-            "estimated_cost_usd": None,
-            "cost_status": "not_required",
-            "cost_estimation_source": None,
-            "routing_status": "not_required",
-        }
+        Returns "valid", "skip_cache" (return it but do not cache it) or "retry".
+        """
+        if answer_result is None:
+            # Nothing from the documents reaches the caller, so there is nothing to protect.
+            return "valid"
+        current_version = self._current_version(tenant_id)
+        if tenant_id in self._invalidated_tenants or current_version != prepared.current_version:
+            return "retry"
+        if self._cache_generations.get(tenant_id, 0) == prepared.cache_generation:
+            return "valid"
+        if refresh_permissions is None:
+            # The caller's permission set is authoritative; only the cache entry is unsafe.
+            return "skip_cache"
+        refreshed_document_ids, _scope = refresh_permissions()
+        if refreshed_document_ids is not None and not {
+            item.chunk.document_id for item in eligible
+        }.issubset(refreshed_document_ids):
+            return "retry"
+        return "skip_cache"
 
-    @staticmethod
-    def _generation_metadata(
-        result: AnswerResult,
+    def _build_result_locked(
+        self,
+        prepared: "_PreparedAsk",
+        eligible: list[RetrievedChunk],
+        answer_result: AnswerResult | None,
+        tenant_id: str,
         request_id: str,
+        stage_timings: dict[str, float],
+        include_evaluation_trace: bool,
     ) -> dict[str, object]:
-        input_tokens = result.input_tokens
-        output_tokens = result.output_tokens
-        total_tokens = (
-            input_tokens + output_tokens
-            if input_tokens is not None and output_tokens is not None
-            else None
+        if answer_result is None:
+            result = no_answer_result(
+                self.answer_provider.name,
+                prepared.cache_status,
+                prepared.cache_reason,
+                request_id,
+                reason=(
+                    "question_terms_not_in_evidence"
+                    if prepared.missing_terms
+                    else "no_answer_generated"
+                ),
+            )
+            return self._finish(result, prepared, tenant_id)
+        result = generated_result(
+            answer_result,
+            eligible,
+            default_provider=self.answer_provider.name,
+            confidence_threshold=self.confidence_threshold,
+            cache_status=prepared.cache_status,
+            cache_reason=prepared.cache_reason,
+            request_id=request_id,
         )
-        return {
-            "request_id": result.request_id or request_id,
-            "selected_provider": result.provider_name,
-            "selected_model": result.model_name,
-            "selected_tier": result.selected_tier,
-            "routing_reason": result.routing_reason,
-            "fallback_applied": result.fallback_applied,
-            "original_tier": result.original_tier,
-            "final_tier": result.final_tier,
-            "total_tokens": total_tokens,
-            "token_usage_status": "actual" if total_tokens is not None else "unknown",
-            "generation_latency_ms": result.latency_ms,
-            "estimated_cost_usd": result.estimated_cost_usd,
-            "cost_status": result.cost_status,
-            "cost_estimation_source": result.cost_estimation_source,
-            "routing_status": "completed" if result.selected_tier else "not_required",
-        }
+        if include_evaluation_trace:
+            plan, candidates = prepared.plan, prepared.candidates
+            retrieval_metadata = {
+                "retrieval_query_count": len(plan.search_queries),
+                "retrieval_query_token_count": self._pipeline().query_token_count(
+                    prepared.query, plan.search_queries
+                ),
+                "selected_top_k": candidates.effective_top_k,
+                "candidate_depth": candidates.candidate_limit,
+                "retrieval_intelligence_enabled": plan.use_intelligence,
+                "adaptive_expanded_for_weak_evidence": candidates.adaptive_expanded,
+                "compression_input_chunks": prepared.compression_input_count,
+                "compression_output_chunks": len(eligible),
+            }
+            result["_evaluation_trace"] = evaluation_trace(
+                retrieval_metadata, eligible, stage_timings
+            )
+        return self._finish(result, prepared, tenant_id)
 
-    @staticmethod
-    def _retrieval_confidence(chunks: Sequence[RetrievedChunk]) -> float:
-        scores = [
-            item.dense_score if item.dense_score is not None else item.score for item in chunks[:3]
-        ]
-        finite_scores = [max(0.0, min(1.0, score)) for score in scores if math.isfinite(score)]
-        return max(finite_scores, default=0.0)
+    def _finish(
+        self, result: dict[str, object], prepared: "_PreparedAsk", tenant_id: str
+    ) -> dict[str, object]:
+        """Set the final cache fields and store supported answers unless caching is off."""
+        result.update(
+            {
+                "cache_status": prepared.cache_status,
+                "cache_reason": prepared.cache_reason,
+                "cache_similarity": None,
+                "estimated_savings_usd": 0.0,
+            }
+        )
+        if (
+            not prepared.bypass_cache
+            and self.semantic_cache_enabled
+            and prepared.current_version
+            and result.get("status") == "supported"
+        ):
+            self._cache().store(
+                result,
+                prepared.query_vector,
+                tenant_id,
+                prepared.current_version,
+                query=prepared.query,
+                top_k=prepared.top_k,
+                permission_scope=prepared.permission_scope,
+            )
+        return result
 
     def retrieve_for_evaluation(
         self,
@@ -851,168 +683,50 @@ class RagService:
         conversation_context: Sequence[dict[str, str]] = (),
         use_intelligence: bool,
     ) -> tuple[list[RetrievedChunk], dict[str, object]]:
-        """Return ranked, permission-filtered context without generating an answer."""
+        """Return ranked, permission-filtered context without generating an answer.
+
+        Uses the same RetrievalPipeline as ask(), entirely under the tenant lock.
+        """
         with self.tenant_corpus_lock(tenant_id):
-            current_version = getattr(
-                self.vector_store, "current_corpus_version", lambda _tenant: None
-            )(tenant_id)
+            current_version = self._current_version(tenant_id)
+            pipeline = self._pipeline()
             started = time.perf_counter()
             query_vector = self.embedder.embed_query(query)
             stage_timings: dict[str, float] = {
                 "query_embedding_ms": (time.perf_counter() - started) * 1000
             }
-            effective_top_k = (
-                adaptive_retrieval_depth(query, top_k)
-                if use_intelligence and self.adaptive_top_k_enabled
-                else top_k
+            plan = pipeline.plan(query, top_k, conversation_context, use_intelligence)
+            candidates = pipeline.candidates(
+                plan,
+                query,
+                query_vector,
+                top_k,
+                tenant_id,
+                current_version,
+                allowed_document_ids,
+                stage_timings,
             )
-            rewritten_query = (
-                rewrite_query(query, conversation_context)
-                if use_intelligence and self.query_rewriting_enabled
-                else query
-            )
-            search_queries = (
-                generate_search_queries(
-                    rewritten_query,
-                    max_queries=self.multi_query_max_queries,
-                )
-                if use_intelligence and self.multi_query_retrieval_enabled
-                else [rewritten_query]
-            )
-            candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
-            dense_search = self.vector_store.search
-            supports_document_scope = self._accepts_keyword(dense_search, "allowed_document_ids")
-            if allowed_document_ids is not None and not supports_document_scope:
-                raise RuntimeError(
-                    "The configured vector store cannot enforce document-level retrieval permissions."
-                )
-            keyword_search = getattr(self.vector_store, "search_keyword", None)
-            if (
-                keyword_search is not None
-                and allowed_document_ids is not None
-                and not self._accepts_keyword(keyword_search, "allowed_document_ids")
-            ):
-                raise RuntimeError(
-                    "The configured keyword retriever cannot enforce document-level retrieval permissions."
-                )
-            search_kwargs: dict[str, object] = {
-                "tenant_id": tenant_id,
-                "corpus_version": current_version,
-            }
-            if supports_document_scope:
-                search_kwargs["allowed_document_ids"] = allowed_document_ids
-            keyword_kwargs: dict[str, object] = {
-                "tenant_id": tenant_id,
-                "corpus_version": current_version,
-            }
-            if keyword_search is not None and self._accepts_keyword(
-                keyword_search, "allowed_document_ids"
-            ):
-                keyword_kwargs["allowed_document_ids"] = allowed_document_ids
-
-            def retrieve_lists(depth: int):
-                dense_lists = []
-                keyword_lists = []
-                for search_query in search_queries:
-                    vector = (
-                        query_vector
-                        if search_query == query
-                        else self.embedder.embed_query(search_query)
-                    )
-                    started = time.perf_counter()
-                    dense_lists.append(dense_search(vector, depth, **search_kwargs))
-                    stage_timings["dense_retrieval_ms"] = (
-                        stage_timings.get("dense_retrieval_ms", 0.0)
-                        + (time.perf_counter() - started) * 1000
-                    )
-                    if keyword_search is not None:
-                        started = time.perf_counter()
-                        keyword_lists.append(keyword_search(search_query, depth, **keyword_kwargs))
-                        stage_timings["bm25_retrieval_ms"] = (
-                            stage_timings.get("bm25_retrieval_ms", 0.0)
-                            + (time.perf_counter() - started) * 1000
-                        )
-                return dense_lists, keyword_lists
-
-            dense_lists, keyword_lists = retrieve_lists(candidate_limit)
-            started = time.perf_counter()
-            retrieved = reciprocal_rank_fusion_many(
-                [*dense_lists, *keyword_lists],
-                limit=candidate_limit,
-                rank_constant=self.rrf_rank_constant,
-            )
-            stage_timings["fusion_ms"] = (time.perf_counter() - started) * 1000
-            retrieved = self._permission_filter(retrieved, allowed_document_ids)
-            eligible = self._eligible_chunks(retrieved)
-            best_dense_score = max((item.dense_score or 0.0 for item in retrieved), default=0.0)
-            has_keyword_match = any((item.keyword_score or 0.0) > 0 for item in retrieved)
-            expanded = bool(
-                use_intelligence
-                and self.adaptive_top_k_enabled
-                and effective_top_k < top_k
-                and best_dense_score < max(self.min_retrieval_score, 0.35)
-                and not has_keyword_match
-            )
-            if expanded:
-                effective_top_k = top_k
-                candidate_limit = effective_top_k * self.retrieval_candidate_multiplier
-                dense_lists, keyword_lists = retrieve_lists(candidate_limit)
-                started = time.perf_counter()
-                retrieved = reciprocal_rank_fusion_many(
-                    [*dense_lists, *keyword_lists],
-                    limit=candidate_limit,
-                    rank_constant=self.rrf_rank_constant,
-                )
-                stage_timings["fusion_ms"] += (time.perf_counter() - started) * 1000
-                retrieved = self._permission_filter(retrieved, allowed_document_ids)
-            if self.reranker is not None:
-                started = time.perf_counter()
-                retrieved = self.reranker.rerank(query, retrieved)
-                stage_timings["reranking_ms"] = (time.perf_counter() - started) * 1000
-            eligible = self._eligible_chunks(retrieved)[:effective_top_k]
-            if use_intelligence and self.contextual_compression_enabled:
-                started = time.perf_counter()
-                eligible = compress_retrieved_chunks(rewritten_query, eligible)
-                stage_timings["contextual_compression_ms"] = (time.perf_counter() - started) * 1000
-            stage_timings["retrieval_pipeline_ms"] = (
-                stage_timings.get("dense_retrieval_ms", 0.0)
-                + stage_timings.get("bm25_retrieval_ms", 0.0)
-                + stage_timings.get("fusion_ms", 0.0)
-                + stage_timings.get("reranking_ms", 0.0)
-                + stage_timings.get("contextual_compression_ms", 0.0)
+            eligible, _compression_input = pipeline.finalize(
+                query, plan, candidates, stage_timings
             )
             return eligible, {
-                "retrieval_query_count": len(search_queries),
-                "retrieval_query_token_count": sum(
-                    self._query_token_count(item) for item in search_queries
+                "retrieval_query_count": len(plan.search_queries),
+                "retrieval_query_token_count": pipeline.query_token_count(
+                    query, plan.search_queries
                 ),
-                "selected_top_k": effective_top_k,
-                "candidate_depth": candidate_limit,
-                "adaptive_expanded_for_weak_evidence": expanded,
+                "selected_top_k": candidates.effective_top_k,
+                "candidate_depth": candidates.candidate_limit,
+                "adaptive_expanded_for_weak_evidence": candidates.adaptive_expanded,
                 "stage_timings_ms": stage_timings,
             }
 
-    def _query_token_count(self, query: str) -> int:
-        return len(
-            self.embedder.tokenizer.encode(
-                query,
-                add_special_tokens=False,
-                truncation=False,
-            )
-        )
-
-    @staticmethod
-    def _log_cache_decision(status: str, reason: str, tenant_id: str) -> None:
-        tenant_fingerprint = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:12]
-        logger.info(
-            "Cache decision status=%s reason=%s tenant_fingerprint=%s",
-            status,
-            reason,
-            tenant_fingerprint,
-        )
+    # Kept for callers that used these helpers before the split.
+    _accepts_keyword = staticmethod(accepts_keyword)
+    _log_cache_decision = staticmethod(log_cache_decision)
 
     def invalidate_tenant(self, tenant_id: str) -> None:
         with self.tenant_corpus_lock(tenant_id):
+            self._bump_cache_generation(tenant_id)
             self._invalidated_tenants.add(tenant_id)
             self._indexed_document_counts.pop(tenant_id, None)
             invalidate = getattr(self.vector_store, "invalidate_tenant", None)
@@ -1021,22 +735,19 @@ class RagService:
 
     def invalidate_cache(self, tenant_id: str) -> None:
         with self.tenant_corpus_lock(tenant_id):
+            self._bump_cache_generation(tenant_id)
             invalidate = getattr(self.vector_store, "invalidate_cache", None)
             if invalidate is not None:
                 invalidate(tenant_id)
 
     def chunk_count(self, tenant_id: str) -> int:
         # Lock-free so dashboards stay responsive while an answer is being generated.
-        version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
-            tenant_id
-        )
+        version = self._current_version(tenant_id)
         count = getattr(self.vector_store, "chunk_count", None)
         return count(tenant_id, version) if count is not None else 0
 
     def document_count(self, tenant_id: str) -> int:
-        version = getattr(self.vector_store, "current_corpus_version", lambda _tenant: None)(
-            tenant_id
-        )
+        version = self._current_version(tenant_id)
         if not version:
             return 0
         cached = self._indexed_document_counts.get(tenant_id)
@@ -1044,83 +755,6 @@ class RagService:
             return cached[1]
         count = getattr(self.vector_store, "document_count", None)
         return count(tenant_id, version) if count is not None else 0
-
-    def _cache_result(
-        self,
-        result: dict[str, object],
-        vector: Sequence[float],
-        tenant_id: str,
-        corpus_version: str | None,
-        cache_write,
-        exact_write,
-        query: str,
-        top_k: int,
-        permission_scope: str,
-        cache_status: str,
-        cache_reason: str,
-        bypass_cache: bool,
-    ) -> dict[str, object]:
-        result.update(
-            {
-                "cache_status": cache_status,
-                "cache_reason": cache_reason,
-                "cache_similarity": None,
-                "estimated_savings_usd": 0.0,
-            }
-        )
-        if (
-            bypass_cache
-            or not self.semantic_cache_enabled
-            or not corpus_version
-            or result.get("status") != "supported"
-        ):
-            return result
-        cache_kwargs = (
-            {
-                key: value
-                for key, value in {
-                    "permission_scope": permission_scope,
-                    "top_k": top_k,
-                }.items()
-                if self._accepts_keyword(cache_write, key)
-            }
-            if cache_write is not None
-            else {}
-        )
-        if cache_write is not None:
-            try:
-                cache_write(
-                    vector,
-                    result,
-                    tenant_id,
-                    corpus_version,
-                    self.cache_ttl_seconds,
-                    **cache_kwargs,
-                )
-            except _CACHE_ERRORS as exc:
-                logger.warning("Semantic cache write unavailable (%s).", type(exc).__name__)
-        if exact_write is not None:
-            exact_kwargs = {
-                key: value
-                for key, value in {
-                    "permission_scope": permission_scope,
-                    "top_k": top_k,
-                }.items()
-                if self._accepts_keyword(exact_write, key)
-            }
-            try:
-                exact_write(
-                    query,
-                    vector,
-                    result,
-                    tenant_id,
-                    corpus_version,
-                    self.cache_ttl_seconds,
-                    **exact_kwargs,
-                )
-            except _CACHE_ERRORS as exc:
-                logger.warning("Exact cache write unavailable (%s).", type(exc).__name__)
-        return result
 
     @staticmethod
     def _corpus_version(documents: Sequence[LoadedDocument]) -> str:

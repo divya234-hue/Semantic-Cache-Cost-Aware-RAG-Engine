@@ -1,0 +1,121 @@
+{
+ "name": "semantic-cache-pairs-entities-holdout-v1",
+ "version": 1,
+ "source": "Self-written for this project. No third-party text.",
+ "license": "Same license as this repository.",
+ "description": "Near misses that differ only by a person's name, a place, a product or a department, plus paraphrases that keep the same entity. 'near_miss' pairs have different answers, so a cache hit is wrong; 'paraphrase' pairs share an answer. Self-written; labels fixed on 2026-12-25 before any similarity was measured. Every third pair of each category is in the held-out file.",
+ "pairs": [
+  {
+   "id": "en03",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "When did Aisha Khan join the company?",
+   "incoming": "When did Lucas Martin join the company?"
+  },
+  {
+   "id": "en06",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "Does Olivia Brown have production access?",
+   "incoming": "Does Mateo Rossi have production access?"
+  },
+  {
+   "id": "en09",
+   "label": "near_miss",
+   "category": "name",
+   "cached": "How many vacation days has Arjun Mehta taken this year?",
+   "incoming": "How many vacation days has Sofia Garcia taken this year?"
+  },
+  {
+   "id": "ep03",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "Which public holidays apply to staff in Canada?",
+   "incoming": "Which public holidays apply to staff in Australia?"
+  },
+  {
+   "id": "ep06",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "What is the parental leave policy in Sweden?",
+   "incoming": "What is the parental leave policy in Italy?"
+  },
+  {
+   "id": "ep09",
+   "label": "near_miss",
+   "category": "place",
+   "cached": "How much is the commuter subsidy in London?",
+   "incoming": "How much is the commuter subsidy in Manchester?"
+  },
+  {
+   "id": "ep03",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "What does the Team plan include?",
+   "incoming": "What does the Business plan include?"
+  },
+  {
+   "id": "ep06",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "How do I request access to Jira?",
+   "incoming": "How do I request access to Confluence?"
+  },
+  {
+   "id": "ep09",
+   "label": "near_miss",
+   "category": "product",
+   "cached": "What is the storage limit on the Pro plan?",
+   "incoming": "What is the storage limit on the Starter plan?"
+  },
+  {
+   "id": "ed03",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "What is the training budget for the sales department?",
+   "incoming": "What is the training budget for the marketing department?"
+  },
+  {
+   "id": "ed06",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "Who approves hiring in engineering?",
+   "incoming": "Who approves hiring in operations?"
+  },
+  {
+   "id": "ed09",
+   "label": "near_miss",
+   "category": "department",
+   "cached": "When is the all-hands for the analytics group?",
+   "incoming": "When is the all-hands for the infrastructure group?"
+  },
+  {
+   "id": "ep03",
+   "label": "paraphrase",
+   "category": "name",
+   "cached": "When did Aisha Khan join the company?",
+   "incoming": "What was Aisha Khan's start date?"
+  },
+  {
+   "id": "ep06",
+   "label": "paraphrase",
+   "category": "place",
+   "cached": "Which public holidays apply to staff in Canada?",
+   "incoming": "What are the public holidays for Canadian staff?"
+  },
+  {
+   "id": "ep09",
+   "label": "paraphrase",
+   "category": "product",
+   "cached": "Who owns the billing service?",
+   "incoming": "Which team is responsible for the billing service?"
+  },
+  {
+   "id": "ep12",
+   "label": "paraphrase",
+   "category": "department",
+   "cached": "Which tools does the recruiting team use?",
+   "incoming": "What tools do recruiters use?"
+  }
+ ]
+}

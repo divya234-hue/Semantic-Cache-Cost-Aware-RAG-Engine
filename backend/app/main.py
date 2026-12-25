@@ -166,6 +166,7 @@ def build_rag_service(
         adaptive_top_k_enabled=settings.ADAPTIVE_TOP_K_ENABLED,
         contextual_compression_enabled=settings.CONTEXTUAL_COMPRESSION_ENABLED,
         multi_query_max_queries=settings.RETRIEVAL_MULTI_QUERY_MAX_QUERIES,
+        answerability_check_enabled=settings.ANSWERABILITY_CHECK_ENABLED,
         default_tenant_id=settings.DEFAULT_TENANT_ID,
     )
 
