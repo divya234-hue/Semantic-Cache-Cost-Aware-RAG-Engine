@@ -6,8 +6,23 @@ Built with FastAPI, Qdrant, SQLite, Sentence Transformers and React + TypeScript
 
 > **Status:** portfolio prototype. Not production-ready or security-audited. See [Limitations](#limitations).
 
-<!-- SCREENSHOT: chat page showing an answer with citations and the cache/routing badges -->
-<!-- SCREENSHOT: dashboard with cache hit rate and cost metrics -->
+![Chat page: "What is the nightly hotel cap in standard cities?" answered "180" with travel-expense-policy.txt as the source, followed by the paraphrase "What is the hotel cap per night in standard cities?" answered from the semantic cache in 22 ms with 0 tokens](docs/images/chat.png)
+
+*A paraphrased question served from the semantic cache. Answers from `llama3.2` (standard tier) through Ollama, embeddings from `all-MiniLM-L6-v2`; real local models, not a mock.*
+
+![Overview dashboard for a demo workspace: 4 documents indexed, 2 questions asked, 50% cache hit rate (1 hit, 1 miss), with recent activity and system status](docs/images/dashboard.png)
+
+*The overview after those two questions: 1 cache hit and 1 miss. Same setup: Ollama with `llama3.2` and `all-MiniLM-L6-v2` embeddings.*
+
+<details>
+<summary>Documents page</summary>
+
+![Documents page listing four uploaded policy files, each indexed as one chunk, with the ingestion status](docs/images/documents.png)
+
+*The four policy files from the evaluation corpus, uploaded and indexed with `all-MiniLM-L6-v2` embeddings.*
+
+</details>
+
 <!-- DEMO VIDEO: link a 1–2 minute walkthrough (upload → ask → paraphrase → cache hit) here -->
 
 ## Contents
