@@ -1,6 +1,6 @@
 # Starter benchmark (synthetic, hash embedder)
 
-These were the README's original benchmark results. They use a four-document synthetic corpus and a deterministic hash embedder, so they are reproducibility checks, not quality claims. See [Measured results in the README](../README.md#measured-results) for the harder workload.
+These were the README's original benchmark results. They use a four-document synthetic corpus and a deterministic hash embedder, so they are reproducibility checks, not quality claims. See [docs/results.md](results.md) for the harder workload.
 
 ### 1. Verified Starter Benchmark
 
