@@ -13,6 +13,7 @@ from backend.app.services.answer_provider import (
     ProviderError,
     RoutedAnswerProvider,
 )
+from backend.app.services.optional_kwargs import supported_kwargs
 from backend.app.services.query_complexity import ComplexityScore, score_query
 
 logger = logging.getLogger(__name__)
@@ -137,7 +138,10 @@ class ModelRouter:
         task_type: str = "rag",
         tenant_id: str = "tenant-default",
         request_id: str = "untracked",
+        conversation_context: Sequence[dict[str, str]] = (),
     ) -> AnswerResult | None:
+        """Route and generate. `conversation_context` holds earlier turns for a follow-up:
+        the provider shows them to the model as context, never as evidence."""
         routing_started = time.perf_counter()
         if self.evidence_level(retrieved_chunks, retrieval_confidence) == "insufficient":
             # Weak evidence does not buy a stronger model: no model can ground an answer here.
@@ -209,7 +213,7 @@ class ModelRouter:
                 )
                 continue
             candidate_cost, _estimated_input_tokens = self._estimate_cost(
-                spec, query, retrieved_chunks
+                spec, query, retrieved_chunks, conversation_context
             )
             if not self._within_request_budget(candidate_cost):
                 self._event(
@@ -245,7 +249,16 @@ class ModelRouter:
                 estimated_cost_usd=candidate_cost,
             )
             try:
-                result = provider.generate_for_model(query, retrieved_chunks, spec.model)
+                context_kwargs = (
+                    supported_kwargs(
+                        provider.generate_for_model, conversation_context=conversation_context
+                    )
+                    if conversation_context
+                    else {}
+                )
+                result = provider.generate_for_model(
+                    query, retrieved_chunks, spec.model, **context_kwargs
+                )
             except ProviderError as exc:
                 last_error = exc
                 self._event(
@@ -645,11 +658,15 @@ class ModelRouter:
         spec: ModelSpec,
         query: str,
         chunks: Sequence[RetrievedChunk],
+        conversation_context: Sequence[dict[str, str]] = (),
     ) -> tuple[float | None, int]:
         prices = self._prices(spec)
+        context_chars = sum(len(turn.get("content", "")) for turn in conversation_context)
         estimated_input_tokens = max(
             1,
-            math.ceil((len(query) + sum(len(item.chunk.text) for item in chunks)) / 4),
+            math.ceil(
+                (len(query) + context_chars + sum(len(item.chunk.text) for item in chunks)) / 4
+            ),
         )
         if prices is None:
             return None, estimated_input_tokens

@@ -7,7 +7,10 @@ from sqlalchemy import delete
 
 from backend.app.models.auth import DocumentPermission
 from backend.app.models.domain import AnswerResult, RetrievedChunk
-from backend.app.services.answer_provider import ExtractiveAnswerProvider
+from backend.app.services.answer_provider import (
+    ExtractiveAnswerProvider,
+    ProviderOutputTruncatedError,
+)
 from backend.app.services.rag_service import ConcurrentUpdateError
 from tests.integration.test_auth_rbac import (
     _client,
@@ -119,3 +122,21 @@ def test_repeated_concurrent_changes_return_a_retryable_503(tmp_path: Path) -> N
         assert response.status_code == 503
         assert response.headers["Retry-After"] == "1"
         assert "retry" in response.json()["detail"].lower()
+
+
+def test_cut_off_answer_returns_a_clear_502(tmp_path: Path) -> None:
+    client, app = _client(tmp_path, with_rag=True)
+    with client:
+        _register(client)
+        service = app.state.rag_service
+
+        def cut_off(*_args, **_kwargs):
+            raise ProviderOutputTruncatedError("cut off")
+
+        service.ask = cut_off
+        response = client.post(
+            "/api/v1/ask", headers=_csrf(client), json={"query": "Describe the orchard"}
+        )
+
+        assert response.status_code == 502
+        assert "output-token limit" in response.json()["detail"]

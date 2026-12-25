@@ -22,8 +22,10 @@ from backend.app.services.optional_kwargs import accepts_keyword
 from backend.app.services.retrieval import (
     Reranker,
     adaptive_retrieval_depth,
+    bounded_conversation_context,
     compress_retrieved_chunks,
     generate_search_queries,
+    is_follow_up,
     reciprocal_rank_fusion_many,
     rewrite_query,
 )
@@ -35,6 +37,9 @@ class RetrievalPlan:
     rewritten_query: str
     search_queries: list[str]
     effective_top_k: int
+    # Earlier turns the answer model needs to understand a follow-up; empty otherwise.
+    # Set whether or not retrieval intelligence is on, because the answer depends on them.
+    follow_up_context: tuple[dict[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -113,7 +118,14 @@ class RetrievalPipeline:
             if use_intelligence and self.adaptive_top_k_enabled
             else top_k
         )
-        return RetrievalPlan(use_intelligence, rewritten_query, search_queries, effective_top_k)
+        follow_up_context = (
+            bounded_conversation_context(conversation_context)
+            if is_follow_up(query, conversation_context)
+            else ()
+        )
+        return RetrievalPlan(
+            use_intelligence, rewritten_query, search_queries, effective_top_k, follow_up_context
+        )
 
     def candidates(
         self,

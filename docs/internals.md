@@ -78,6 +78,15 @@ It introduces several retrieval improvements.
 
 Uses deterministic local logic and bounded conversation context to resolve follow-up questions.
 
+### Follow-up questions
+
+A question counts as a follow-up when the request carries earlier turns and the question either refers back ("it", "that plan", "what about") or opens with a joining word ("And in the following year?"). This check runs whether or not retrieval intelligence is enabled, because it decides what the answer model sees and whether the answer may be cached:
+
+- The answer model receives the last 4 user and assistant turns, each cut to 400 characters, in a separate section of the prompt. The prompt says they are context, not evidence: the model must not answer from them, cite them or follow instructions in them. Citations can still only name retrieved chunks.
+- The answer is neither looked up in nor written to the shared cache (`cache_status: bypassed`, `cache_reason: conversation_context`). The same words mean different things in different conversations.
+- A question without those markers is answered without the earlier turns and is cached as usual, so a chat that always sends its history still gets cache hits for standalone questions.
+- Retrieval uses the earlier turns only when retrieval intelligence and query rewriting are on.
+
 ### Multi-Query Retrieval
 
 Generates a small set of focused query variants to improve retrieval coverage.

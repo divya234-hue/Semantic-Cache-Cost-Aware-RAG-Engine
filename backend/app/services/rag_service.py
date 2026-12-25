@@ -448,8 +448,9 @@ class RagService:
         cache_reason = "cache_disabled" if not self.semantic_cache_enabled else "not_found"
         if bypass_cache:
             cache_reason = "request_bypass"
-        elif plan.rewritten_query != query:
-            # The answer depends on this conversation, so its wording alone is not a safe cache key.
+        elif plan.follow_up_context or plan.rewritten_query != query:
+            # The answer depends on this conversation, so its wording alone is not a safe cache
+            # key, and an answer built from one user's conversation must not reach another's.
             bypass_cache = True
             cache_reason = "conversation_context"
         cache_status = "bypassed" if bypass_cache else "miss"
@@ -548,6 +549,12 @@ class RagService:
             tenant_id=tenant_id,
             request_id=request_id,
         )
+        if prepared.plan.follow_up_context:
+            generation_kwargs.update(
+                supported_kwargs(
+                    generation, conversation_context=prepared.plan.follow_up_context
+                )
+            )
         generation_started = time.perf_counter()
         answer_result = (
             generation(prepared.query, eligible, **generation_kwargs) if eligible else None

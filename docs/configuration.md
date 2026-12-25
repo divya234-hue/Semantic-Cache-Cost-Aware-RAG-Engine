@@ -58,6 +58,7 @@
 | `ROUTING_MAX_FALLBACK_ATTEMPTS` | Maximum fallback attempts |
 | `PROVIDER_TIMEOUT_SECONDS` | Provider timeout |
 | `PROVIDER_RETRY_COUNT` | Provider retry count |
+| `PROVIDER_MAX_OUTPUT_TOKENS` | Output-token cap sent to OpenAI, Groq (`max_completion_tokens`) and Gemini (`maxOutputTokens`); default 2048. A cut-off answer fails as `output_truncated` (HTTP 502) and is not retried |
 | `MODEL_PRICING_USD_PER_1M` | Provider/model pricing configuration |
 | `PER_REQUEST_BUDGET_USD` | Per-request estimated budget |
 | `DAILY_BUDGET_USD` | Daily estimated budget |

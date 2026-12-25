@@ -244,6 +244,9 @@ class Settings(BaseSettings):
     MAX_METRIC_RECORDS: int = Field(default=10000, ge=100, le=1000000)
     PROVIDER_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=300)
     PROVIDER_RETRY_COUNT: int = Field(default=2, ge=0, le=5)
+    # Output-token cap sent to OpenAI (max_completion_tokens), Groq (max_completion_tokens) and
+    # Gemini (maxOutputTokens). OpenAI counts reasoning tokens toward it, so keep headroom.
+    PROVIDER_MAX_OUTPUT_TOKENS: int = Field(default=2048, ge=16, le=32768)
 
     # --- Backward compatibility & dynamic overrides for main.py & tests ---
     documents_dir_override: Path | None = Field(default=None, alias="documents_dir")

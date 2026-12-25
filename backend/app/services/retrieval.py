@@ -250,13 +250,19 @@ def reciprocal_rank_fusion_many(
     return fused[:limit]
 
 
-def rewrite_query(query: str, conversation_context: Sequence[object] = ()) -> str:
-    """Resolve follow-up references by explicitly retaining the original question."""
-    if not conversation_context or not _FOLLOW_UP_PATTERN.search(query):
-        return query
+# Earlier turns given to rewriting and to the answer model: the last few, each cut short.
+MAX_CONTEXT_TURNS = 4
+MAX_CONTEXT_TURN_CHARS = 400
+# A question that opens with a joining word ("And in the following year?") continues the last turn.
+_LEADING_CONTINUATION = re.compile(r"^\s*(?:and|or|but|so|then)\b", re.IGNORECASE)
 
-    context_lines: list[str] = []
-    for turn in conversation_context[-4:]:
+
+def bounded_conversation_context(
+    conversation_context: Sequence[object] = (),
+) -> tuple[dict[str, str], ...]:
+    """The last user/assistant turns, whitespace-collapsed and cut to a fixed length."""
+    turns: list[dict[str, str]] = []
+    for turn in list(conversation_context)[-MAX_CONTEXT_TURNS:]:
         if isinstance(turn, dict):
             role = turn.get("role")
             content = turn.get("content")
@@ -267,9 +273,25 @@ def rewrite_query(query: str, conversation_context: Sequence[object] = ()) -> st
             continue
         clean_content = " ".join(content.split())
         if clean_content:
-            context_lines.append(f"{role}: {clean_content[:400]}")
-    if not context_lines:
+            turns.append({"role": role, "content": clean_content[:MAX_CONTEXT_TURN_CHARS]})
+    return tuple(turns)
+
+
+def is_follow_up(query: str, conversation_context: Sequence[object] = ()) -> bool:
+    """True when the question needs the earlier turns to be understood."""
+    if not bounded_conversation_context(conversation_context):
+        return False
+    return bool(_FOLLOW_UP_PATTERN.search(query) or _LEADING_CONTINUATION.search(query))
+
+
+def rewrite_query(query: str, conversation_context: Sequence[object] = ()) -> str:
+    """Resolve follow-up references by explicitly retaining the original question."""
+    if not is_follow_up(query, conversation_context):
         return query
+    context_lines = [
+        f"{turn['role']}: {turn['content']}"
+        for turn in bounded_conversation_context(conversation_context)
+    ]
     return (
         "Resolve the follow-up using this recent conversation context:\n"
         + "\n".join(context_lines)

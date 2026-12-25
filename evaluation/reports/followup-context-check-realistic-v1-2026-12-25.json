@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-25",
+  "dataset_id": "realistic-rag-v1",
+  "cases": "the 10 follow_up cases, first occurrence only (workload seed 7)",
+  "provider": "ollama",
+  "models": {
+    "economy": "llama3.2:latest",
+    "standard": "llama3.2:latest",
+    "premium": "gemma4:e4b"
+  },
+  "before": "ablation-realistic-rag-v1-2026-12-25-ollama-refusal-fix.json (same cases, same modes)",
+  "change": "follow-ups detected also by a leading joining word; the last 4 turns (400 chars each) go to the answer model as context, not evidence; follow-up answers bypass the shared cache",
+  "held_out_note": "The follow-up bug was found on held-out questions (c03, c05). Held-out follow-ups c01, c03, c05, c08 are therefore no longer unseen for this fix, and the leading-word rule was written after seeing c03 (held-out) and c04, c06 (dev).",
+  "modes": {
+    "A_premium_only": [
+      {
+        "case": "c04",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c03",
+        "split": "holdout",
+        "before_correct": false,
+        "before_refused": true,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c10",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c01",
+        "split": "holdout",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c08",
+        "split": "holdout",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c09",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c02",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c07",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c05",
+        "split": "holdout",
+        "before_correct": false,
+        "before_refused": true,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      },
+      {
+        "case": "c06",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "request_bypass",
+        "tier": "premium"
+      }
+    ],
+    "D_cache_routing": [
+      {
+        "case": "c04",
+        "split": "dev",
+        "before_correct": false,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c03",
+        "split": "holdout",
+        "before_correct": false,
+        "before_refused": true,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c10",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c01",
+        "split": "holdout",
+        "before_correct": false,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c08",
+        "split": "holdout",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c09",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "not_found",
+        "tier": "standard"
+      },
+      {
+        "case": "c02",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c07",
+        "split": "dev",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "not_found",
+        "tier": "standard"
+      },
+      {
+        "case": "c05",
+        "split": "holdout",
+        "before_correct": true,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": false,
+        "after_refused": true,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      },
+      {
+        "case": "c06",
+        "split": "dev",
+        "before_correct": false,
+        "before_refused": false,
+        "before_error": null,
+        "after_correct": true,
+        "after_refused": false,
+        "after_error": null,
+        "cache_reason": "conversation_context",
+        "tier": "standard"
+      }
+    ]
+  }
+}

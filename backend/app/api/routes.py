@@ -62,7 +62,11 @@ from backend.app.schemas.auth import (
     DocumentPermissionsRequest,
     DocumentPermissionsResponse,
 )
-from backend.app.services.answer_provider import ProviderBudgetExceededError, ProviderError
+from backend.app.services.answer_provider import (
+    ProviderBudgetExceededError,
+    ProviderError,
+    ProviderOutputTruncatedError,
+)
 from backend.app.services.auth_service import record_audit
 from backend.app.services.document_loader import (
     DocumentLoader,
@@ -552,6 +556,15 @@ def ask(
         raise HTTPException(
             status_code=503,
             detail="No configured model fits the current cost budget.",
+        ) from exc
+    except ProviderOutputTruncatedError as exc:
+        logger.warning("Answer provider output reached the output-token limit.")
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "The answer was cut off at the output-token limit. Ask a narrower question, "
+                "or raise PROVIDER_MAX_OUTPUT_TOKENS."
+            ),
         ) from exc
     except ProviderError as exc:
         logger.warning("Configured answer provider failed (%s).", type(exc).__name__)
